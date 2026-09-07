@@ -130,6 +130,62 @@ const App: React.FC = () => {
   const [botAudioLevel, setBotAudioLevel] = useState(0);
   const [liveSystemTime, setLiveSystemTime] = useState('00:00:00');
   const [liveElapsed, setLiveElapsed] = useState('00:00:00');
+  const [isCallMinimized, setIsCallMinimized] = useState(false);
+  const [isLiveMuted, setIsLiveMuted] = useState(false);
+  const [isCameraOff, setIsCameraOff] = useState(false);
+  const [liveMediaStream, setLiveMediaStream] = useState<MediaStream | null>(null);
+
+  useEffect(() => {
+    const handleMin = () => {
+      queueMicrotask(() => {
+        setIsCallMinimized(true);
+        setConfig(prev => (prev.mode === 'vision' ? { ...prev, mode: 'developer' } : prev));
+      });
+    };
+    const handleMax = () => {
+      queueMicrotask(() => {
+        setIsCallMinimized(false);
+        setConfig(prev => ({ ...prev, mode: 'vision' }));
+      });
+    };
+    const handleStop = () => {
+      queueMicrotask(() => {
+        setIsCallMinimized(false);
+        setLiveMediaStream(null);
+      });
+    };
+    const handleMuteChange = (e: any) => {
+      if (typeof e.detail?.isMuted === 'boolean') {
+        queueMicrotask(() => setIsLiveMuted(e.detail.isMuted));
+      }
+    };
+    const handleCameraChange = (e: any) => {
+      if (typeof e.detail?.isCameraOff === 'boolean') {
+        queueMicrotask(() => setIsCameraOff(e.detail.isCameraOff));
+      }
+    };
+
+    window.addEventListener('lahja_minimize_call', handleMin);
+    window.addEventListener('lahja_maximize_call', handleMax);
+    window.addEventListener('lahja_stop_live', handleStop);
+    window.addEventListener('lahja_mute_changed', handleMuteChange);
+    window.addEventListener('lahja_camera_changed', handleCameraChange);
+
+    return () => {
+      window.removeEventListener('lahja_minimize_call', handleMin);
+      window.removeEventListener('lahja_maximize_call', handleMax);
+      window.removeEventListener('lahja_stop_live', handleStop);
+      window.removeEventListener('lahja_mute_changed', handleMuteChange);
+      window.removeEventListener('lahja_camera_changed', handleCameraChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isLiveActive) {
+      setIsCallMinimized(false);
+    }
+  }, [isLiveActive]);
+
   const [toasts, setToasts] = useState<ToastType[]>([]);
   const [contextSnippets, setContextSnippets] = useState<ContextSnippet[]>(() => {
     try {
@@ -722,20 +778,8 @@ const App: React.FC = () => {
 
   const setAppMode = useCallback((mode: AppMode) => {
     const targetMode = mode === 'chat' ? 'vision' : mode;
-    if (targetMode !== 'vision') {
-      window.dispatchEvent(new CustomEvent('lahja_stop_live'));
-      setIsLiveActive(false);
-    }
     setConfig(prev => ({ ...prev, mode: targetMode }));
   }, []);
-
-  // Stop live session and turn off camera whenever user navigates away from vision interface
-  useEffect(() => {
-    if (config.mode !== 'vision') {
-      window.dispatchEvent(new CustomEvent('lahja_stop_live'));
-      setIsLiveActive(false);
-    }
-  }, [config.mode]);
 
   const forceLogout = useCallback(async () => {
     // Immediately stop live session and shut down camera
@@ -1243,7 +1287,7 @@ const App: React.FC = () => {
 
         {/* Dynamic Mode Content Rendering */}
         <div className="flex-1 overflow-hidden relative">
-          <div className={`h-full ${config.mode === 'developer' ? 'block' : 'hidden'}`}>
+          <div className={`h-full ${config.mode === 'developer' || (config.mode === 'vision' && isCallMinimized) ? 'block' : 'hidden'}`}>
              <DeveloperConsole 
                 config={config} 
                 onUpdateConfig={handleUpdateConfig} 
@@ -1255,7 +1299,7 @@ const App: React.FC = () => {
           </div>
 
           {/* Vision mode */}
-          <div className={`h-full ${config.mode === 'vision' ? 'block' : 'hidden'}`}>
+          <div className={`h-full ${config.mode === 'vision' && !isCallMinimized ? 'block' : 'hidden'}`}>
             <VisionLiveMode 
               apiKey={config.apiKey} 
               language={config.language} 
@@ -1271,15 +1315,20 @@ const App: React.FC = () => {
               urlData={resolvedUrlData}
               onSelectContext={(id) => setConfig(p => ({...p, activeContextId: id}))}
               onSessionUpdate={(data) => {
-                setIsLiveActive(prev => prev !== data.isActive ? data.isActive : prev);
-                setLiveStatus(prev => prev !== data.status ? data.status : prev);
-                setBotAudioLevel(prev => prev !== data.botAudioLevel ? data.botAudioLevel : prev);
-                if (data.systemTime) {
-                  setLiveSystemTime(prev => prev !== data.systemTime ? data.systemTime : prev);
-                }
-                if (data.formattedElapsed) {
-                  setLiveElapsed(prev => prev !== data.formattedElapsed ? data.formattedElapsed : prev);
-                }
+                queueMicrotask(() => {
+                  setIsLiveActive(prev => prev !== data.isActive ? data.isActive : prev);
+                  setLiveStatus(prev => prev !== data.status ? data.status : prev);
+                  setBotAudioLevel(prev => prev !== data.botAudioLevel ? data.botAudioLevel : prev);
+                  if (data.systemTime) {
+                    setLiveSystemTime(prev => prev !== data.systemTime ? data.systemTime : prev);
+                  }
+                  if (data.formattedElapsed) {
+                    setLiveElapsed(prev => prev !== data.formattedElapsed ? data.formattedElapsed : prev);
+                  }
+                  if (data.stream !== undefined) {
+                    setLiveMediaStream(data.stream);
+                  }
+                });
               }}
             />
           </div>
@@ -1294,14 +1343,25 @@ const App: React.FC = () => {
 
         {/* Global Floating Components */}
         <LiveFloatingOverlay 
-          isActive={isLiveActive && config.mode !== 'vision'}
+          isActive={isLiveActive && (config.mode !== 'vision' || isCallMinimized)}
           status={liveStatus}
           language={config.language}
           botAudioLevel={botAudioLevel}
           formattedElapsed={liveElapsed}
           systemTime={liveSystemTime}
-          onReturn={() => setConfig(p => ({...p, mode: 'vision'}))}
-          onEnd={() => window.dispatchEvent(new CustomEvent('lahja_stop_live'))}
+          isMuted={isLiveMuted}
+          onToggleMute={() => window.dispatchEvent(new CustomEvent('lahja_toggle_mute'))}
+          isCameraOff={isCameraOff}
+          onToggleCamera={() => window.dispatchEvent(new CustomEvent('lahja_toggle_camera'))}
+          mediaStream={liveMediaStream}
+          onReturn={() => {
+            setIsCallMinimized(false);
+            setConfig(p => ({ ...p, mode: 'vision' }));
+          }}
+          onEnd={() => {
+            setIsCallMinimized(false);
+            window.dispatchEvent(new CustomEvent('lahja_stop_live'));
+          }}
         />
       </main>
 

@@ -26,6 +26,7 @@ interface VisionLiveModeProps {
     botAudioLevel: number;
     systemTime?: string;
     formattedElapsed?: string;
+    stream?: MediaStream | null;
   }) => void;
   timerSaveInterval?: number;
   urlData?: string;
@@ -147,12 +148,15 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
         lastUpdateRef.current.sessionDuration !== sessionDuration
       ) {
         lastUpdateRef.current = { isActive, status, botAudioLevel, systemTime, sessionDuration };
-        onSessionUpdateRef.current({
-          isActive,
-          status,
-          botAudioLevel, // still passing it when other things change, but not driving updates
-          systemTime,
-          formattedElapsed: sessionDuration
+        queueMicrotask(() => {
+          onSessionUpdateRef.current?.({
+            isActive,
+            status,
+            botAudioLevel, // still passing it when other things change, but not driving updates
+            systemTime,
+            formattedElapsed: sessionDuration,
+            stream: currentStreamRef.current
+          });
         });
       }
     }
@@ -497,22 +501,25 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
 
   const isRtl = language === 'ar';
 
-  // Selected knowledge IDs for multi-knowledge selection in Vision Live View
+  // Selected knowledge IDs - Radio selection (strictly single-choice, at most ONE item)
   const [selectedKnowledgeIds, setSelectedKnowledgeIds] = useState<string[]>(() => {
     if (activeContextIds !== undefined) {
-      return activeContextIds;
+      return activeContextIds.slice(0, 1);
     }
     try {
       const saved = localStorage.getItem('lahja_selected_knowledge_ids');
       if (saved !== null) {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return [parsed[0]];
+        }
       }
     } catch(e) {}
     const linked = (contextSnippets || []).filter(s => s.linked !== false).map(s => s.id);
     if (activeContextId && !linked.includes(activeContextId)) {
-      linked.push(activeContextId);
+      return [activeContextId];
     }
-    if (linked.length > 0) return linked;
+    if (linked.length > 0) return [linked[0]];
     return [];
   });
 
@@ -579,34 +586,35 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
       const newIds = currentIds.filter(id => !prevSnippetIdsRef.current.has(id));
       prevSnippetIdsRef.current = new Set(currentIds);
 
-      // If new snippets were added, automatically select and activate them!
+      // If new snippets were added, automatically select only the newest one (radio behavior)!
       if (newIds.length > 0) {
-        setSelectedKnowledgeIds(prev => {
-          const stillValid = prev.filter(id => currentIds.includes(id));
-          const updated = Array.from(new Set([...newIds, ...stillValid]));
-          try {
-            localStorage.setItem('lahja_selected_knowledge_ids', JSON.stringify(updated));
-          } catch (e) {}
+        const newlyAddedId = newIds[0];
+        const updatedIds: string[] = [newlyAddedId];
+        setSelectedKnowledgeIds(updatedIds);
+        try {
+          localStorage.setItem('lahja_selected_knowledge_ids', JSON.stringify(updatedIds));
+        } catch (e) {}
 
+        queueMicrotask(() => {
           if (onUpdateConfig) {
             onUpdateConfig({
-              activeContextIds: updated,
-              activeContextId: updated[0]
+              activeContextIds: updatedIds,
+              activeContextId: newlyAddedId
             });
           } else if (onSelectContext) {
-            onSelectContext(updated[0]);
+            onSelectContext(newlyAddedId);
           }
-          return updated;
+
+          // Ensure only this newly added snippet is marked linked: true in state
+          if (setContextSnippets) {
+            setContextSnippets(prev => prev.map(s => ({ ...s, linked: s.id === newlyAddedId })));
+          }
         });
 
-        // Ensure newly added snippets are marked linked: true in state and Firestore
-        if (setContextSnippets) {
-          setContextSnippets(prev => prev.map(s => newIds.includes(s.id) ? { ...s, linked: true } : s));
-        }
         if (user) {
-          for (const newId of newIds) {
+          for (const s of contextSnippets) {
             try {
-              updateDoc(doc(db, 'snippets', newId), { linked: true });
+              updateDoc(doc(db, 'snippets', s.id), { linked: s.id === newlyAddedId });
             } catch (e) {}
           }
         }
@@ -642,43 +650,54 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
     return activeSnippets.map(s => `${s.id}:${s.title}:${s.content?.length || 0}`).sort().join('|');
   }, [activeSnippets]);
 
-  // Toggle individual snippet selection
+  // Radio selection: strictly select ONE single snippet at any time!
   const toggleSnippetSelection = async (snippetId: string) => {
     const isSelected = selectedKnowledgeIds.includes(snippetId);
-    const newSelected = isSelected
-      ? selectedKnowledgeIds.filter(id => id !== snippetId)
-      : [...selectedKnowledgeIds, snippetId];
+    // Clicking the already selected radio deselects it (switching to general natural conversation with 0 selected),
+    // otherwise it selects ONLY this snippet!
+    const newSelected = isSelected ? [] : [snippetId];
 
     setSelectedKnowledgeIds(newSelected);
     try {
       localStorage.setItem('lahja_selected_knowledge_ids', JSON.stringify(newSelected));
     } catch(e) {}
 
-    if (onUpdateConfig) {
-      onUpdateConfig({
-        activeContextIds: newSelected,
-        activeContextId: newSelected.length > 0 ? newSelected[0] : undefined
-      });
-    } else if (onSelectContext) {
-      onSelectContext(newSelected.length > 0 ? newSelected[0] : undefined);
-    }
-
-    const willBeLinked = !isSelected;
-    if (setContextSnippets) {
-      setContextSnippets(prev => prev.map(s => s.id === snippetId ? { ...s, linked: willBeLinked } : s));
-    }
-    if (user) {
-      try {
-        await updateDoc(doc(db, 'snippets', snippetId), {
-          linked: willBeLinked
+    queueMicrotask(() => {
+      if (onUpdateConfig) {
+        onUpdateConfig({
+          activeContextIds: newSelected,
+          activeContextId: newSelected.length > 0 ? newSelected[0] : undefined
         });
-      } catch (e) {
-        console.error("Failed to update snippet linked state:", e);
+      } else if (onSelectContext) {
+        onSelectContext(newSelected.length > 0 ? newSelected[0] : undefined);
+      }
+
+      if (setContextSnippets) {
+        setContextSnippets(prev => prev.map(s => ({
+          ...s,
+          linked: newSelected.includes(s.id)
+        })));
+      }
+    });
+
+    if (user) {
+      for (const s of (contextSnippets || [])) {
+        const isThisLinked = newSelected.includes(s.id);
+        if (s.linked !== isThisLinked) {
+          try {
+            updateDoc(doc(db, 'snippets', s.id), {
+              linked: isThisLinked
+            });
+          } catch (e) {}
+        }
       }
     } else {
       try {
         const stored = JSON.parse(localStorage.getItem('lahja_context_snippets') || '[]');
-        const updated = stored.map((s: any) => s.id === snippetId ? { ...s, linked: willBeLinked } : s);
+        const updated = stored.map((s: any) => ({
+          ...s,
+          linked: newSelected.includes(s.id)
+        }));
         localStorage.setItem('lahja_context_snippets', JSON.stringify(updated));
       } catch (e) {}
     }
@@ -822,30 +841,33 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
     };
 
     if (setContextSnippets) {
-      setContextSnippets(prev => [newSnippet, ...prev]);
+      setContextSnippets(prev => [newSnippet, ...prev.map(s => ({ ...s, linked: false }))]);
     }
 
     // Save to localStorage if guest/local
     try {
       const stored = JSON.parse(localStorage.getItem('lahja_context_snippets') || '[]');
-      localStorage.setItem('lahja_context_snippets', JSON.stringify([newSnippet, ...stored]));
+      const updatedStored = [newSnippet, ...stored.map((s: any) => ({ ...s, linked: false }))];
+      localStorage.setItem('lahja_context_snippets', JSON.stringify(updatedStored));
     } catch (e) {}
 
-    // Auto-select this newly added snippet so it immediately feeds the live model!
-    const newSelected = Array.from(new Set([createdId, ...selectedKnowledgeIds]));
+    // Auto-select this newly added snippet as the single active radio selection
+    const newSelected = [createdId];
     prevSnippetIdsRef.current.add(createdId);
     setSelectedKnowledgeIds(newSelected);
     try {
       localStorage.setItem('lahja_selected_knowledge_ids', JSON.stringify(newSelected));
     } catch (e) {}
-    if (onUpdateConfig) {
-      onUpdateConfig({
-        activeContextIds: newSelected,
-        activeContextId: createdId
-      });
-    } else if (onSelectContext) {
-      onSelectContext(createdId);
-    }
+    queueMicrotask(() => {
+      if (onUpdateConfig) {
+        onUpdateConfig({
+          activeContextIds: newSelected,
+          activeContextId: createdId
+        });
+      } else if (onSelectContext) {
+        onSelectContext(createdId);
+      }
+    });
 
     // Reset and close
     setAddTitle('');
@@ -899,6 +921,32 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
 
     window.addEventListener('lahja_reconnect_live', handleManualReconnect);
     window.addEventListener('lahja_stop_live', handleEndSession);
+
+    const handleToggleMute = () => {
+      if (currentStreamRef.current) {
+        const audioTracks = currentStreamRef.current.getAudioTracks();
+        if (audioTracks.length > 0) {
+          const nextEnabled = !audioTracks[0].enabled;
+          audioTracks.forEach(t => { t.enabled = nextEnabled; });
+          queueMicrotask(() => {
+            window.dispatchEvent(new CustomEvent('lahja_mute_changed', { detail: { isMuted: !nextEnabled } }));
+          });
+        }
+      }
+    };
+
+    const handleToggleCamera = () => {
+      setHideVideo(prev => {
+        const next = !prev;
+        queueMicrotask(() => {
+          window.dispatchEvent(new CustomEvent('lahja_camera_changed', { detail: { isCameraOff: next } }));
+        });
+        return next;
+      });
+    };
+
+    window.addEventListener('lahja_toggle_mute', handleToggleMute);
+    window.addEventListener('lahja_toggle_camera', handleToggleCamera);
 
     const resumeAudioContexts = async () => {
       let resumedAny = false;
@@ -962,6 +1010,8 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('lahja_reconnect_live', handleManualReconnect);
       window.removeEventListener('lahja_stop_live', handleEndSession);
+      window.removeEventListener('lahja_toggle_mute', handleToggleMute);
+      window.removeEventListener('lahja_toggle_camera', handleToggleCamera);
       window.removeEventListener('click', resumeAudioContexts, { capture: true });
       window.removeEventListener('touchstart', resumeAudioContexts, { capture: true });
       window.removeEventListener('keydown', resumeAudioContexts, { capture: true });
@@ -2456,7 +2506,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                           onClick={() => toggleSnippetSelection(selectedKnowledgeDetail.id)}
                           className={`text-sm ${selectedKnowledgeIds.includes(selectedKnowledgeDetail.id) ? 'text-emerald-400' : 'text-zinc-500'}`}
                         >
-                          <i className={selectedKnowledgeIds.includes(selectedKnowledgeDetail.id) ? "fa-solid fa-square-check" : "fa-regular fa-square"}></i>
+                          <i className={selectedKnowledgeIds.includes(selectedKnowledgeDetail.id) ? "fa-solid fa-circle-dot text-emerald-400" : "fa-regular fa-circle text-zinc-500"}></i>
                         </button>
                         <h4 className="text-xs font-black text-white">{selectedKnowledgeDetail.title}</h4>
                       </div>
@@ -2473,28 +2523,23 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                   </div>
                 </div>
               ) : (
-                /* List View of all snippets with toggle checkboxes for multi-selection */
+                /* List View of all snippets with single-choice radio selection */
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-2">
                     <span>
                       {language === 'ar' 
-                        ? `اختر من مصادر المعرفة المتاحة (${contextSnippets.length}) - المفعّل: (${selectedKnowledgeIds.length})` 
-                        : `Available Sources (${contextSnippets.length}) - Active: (${selectedKnowledgeIds.length})`}
+                        ? `اختر مصدر معرفة واحد فقط (راديو) - المفعّل: (${selectedKnowledgeIds.length})` 
+                        : `Select one knowledge source (Radio) - Active: (${selectedKnowledgeIds.length})`}
                     </span>
                     <div className="flex items-center gap-2">
-                      <button
-                        onClick={selectAllSnippets}
-                        className="text-emerald-400 hover:text-emerald-300 text-[10px] font-bold"
-                      >
-                        {language === 'ar' ? 'تحديد الكل' : 'Select All'}
-                      </button>
-                      <span className="text-zinc-600">|</span>
-                      <button
-                        onClick={deselectAllSnippets}
-                        className="text-zinc-400 hover:text-rose-400 text-[10px] font-bold"
-                      >
-                        {language === 'ar' ? 'إلغاء التحديد' : 'Deselect All'}
-                      </button>
+                      {selectedKnowledgeIds.length > 0 && (
+                        <button
+                          onClick={deselectAllSnippets}
+                          className="text-zinc-400 hover:text-rose-400 text-[10px] font-bold transition-colors"
+                        >
+                          {language === 'ar' ? 'إلغاء التحديد (الوضع الطبيعي)' : 'Deselect (Natural Mode)'}
+                        </button>
+                      )}
                     </div>
                   </div>
                   {contextSnippets.map((snippet, index) => {
@@ -2502,6 +2547,8 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                     return (
                       <div 
                         key={snippet.id || index}
+                        role="radio"
+                        aria-checked={isSelected}
                         onClick={() => toggleSnippetSelection(snippet.id)}
                         className={`cursor-pointer p-3.5 rounded-2xl border transition-all flex items-start justify-between gap-3 select-none ${
                           isSelected 
@@ -2516,10 +2563,18 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                               e.stopPropagation();
                               toggleSnippetSelection(snippet.id);
                             }}
-                            className="mt-0.5 text-base text-emerald-400 hover:scale-110 transition-transform"
-                            title={isSelected ? (language === 'ar' ? 'إلغاء التحديد' : 'Deselect') : (language === 'ar' ? 'تحديد' : 'Select')}
+                            className="mt-1 shrink-0"
+                            title={isSelected ? (language === 'ar' ? 'إلغاء التحديد' : 'Deselect') : (language === 'ar' ? 'تحديد هذا المصدر حصراً (راديو)' : 'Select this source')}
                           >
-                            <i className={isSelected ? "fa-solid fa-square-check text-emerald-400" : "fa-regular fa-square text-zinc-500"}></i>
+                            <div className={`w-4 h-4 rounded-full flex items-center justify-center border transition-all ${
+                              isSelected 
+                                ? 'border-emerald-400 bg-emerald-500/20 ring-2 ring-emerald-500/30' 
+                                : 'border-zinc-600 bg-zinc-800/60 hover:border-zinc-400'
+                            }`}>
+                              {isSelected && (
+                                <div className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]"></div>
+                              )}
+                            </div>
                           </button>
                           <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
                             <i className={`fa-solid ${snippet.type === 'url' ? 'fa-globe text-cyan-400' : 'fa-file-lines text-amber-400'} text-xs`}></i>
@@ -2894,6 +2949,8 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
               {contextSnippets && contextSnippets.length > 0 && (
                 <div 
                   id="live-knowledge-display"
+                  role="radiogroup"
+                  aria-label={language === 'ar' ? 'مصادر المعرفة (تحديد واحد فقط - راديو)' : 'Knowledge Sources (Single Selection - Radio)'}
                   className={`w-full max-w-xl backdrop-blur-2xl rounded-2xl p-3 flex flex-col gap-2 shadow-2xl select-none transition-all duration-300 border ${
                     activeSnippets.length > 0 
                       ? 'bg-zinc-950/90 border-emerald-500/35 shadow-[0_0_20px_rgba(16,185,129,0.08)]' 
@@ -2906,7 +2963,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                       <div 
                         className="relative flex items-center justify-center shrink-0"
                         title={activeSnippets.length > 0 
-                          ? (language === 'ar' ? 'وضع التقييد بالمعرفة (محدد)' : 'Strict Knowledge Mode')
+                          ? (language === 'ar' ? 'وضع التقييد بالمعرفة (محدد حصراً)' : 'Strict Knowledge Mode')
                           : (language === 'ar' ? 'وضع التحدث العام (بدون خصخصة)' : 'General Conversation Mode')}
                       >
                         <span className={`w-2 h-2 rounded-full absolute ${activeSnippets.length > 0 ? 'bg-emerald-400 animate-ping' : 'bg-zinc-600'}`}></span>
@@ -2925,7 +2982,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                         type="button"
                         onClick={() => setShowAddKnowledgeModal(true)}
                         className="text-[8px] font-extrabold px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 flex items-center gap-1 transition cursor-pointer"
-                        title={language === 'ar' ? 'إضافة معرفة جديدة وربطها وتفعيلها تلقائياً' : 'Add new knowledge and auto-link'}
+                        title={language === 'ar' ? 'إضافة معرفة جديدة وتحديدها حصراً' : 'Add new knowledge and select'}
                       >
                         <i className="fa-solid fa-plus text-emerald-400 text-[8px]"></i>
                         <span>{language === 'ar' ? 'إضافة معرفة' : 'Add Knowledge'}</span>
@@ -2936,15 +2993,15 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                           ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/40' 
                           : 'bg-zinc-800 text-zinc-400 border-white/10'
                       }`}>
-                        <span className={`w-1 h-1 rounded-full ${activeSnippets.length > 0 ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'}`}></span>
+                        <span className={`w-1.5 h-1.5 rounded-full ${activeSnippets.length > 0 ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'}`}></span>
                         {activeSnippets.length > 0 
-                          ? `${activeSnippets.length} ${language === 'ar' ? 'محدد بالمعرفة' : 'bounded'}` 
-                          : (language === 'ar' ? '0 محدد (طبيعي)' : '0 bounded')}
+                          ? (language === 'ar' ? 'مصدر محدد (راديو)' : '1 Selected (Radio)') 
+                          : (language === 'ar' ? 'بدون تحديد (طبيعي)' : 'None (Natural)')}
                       </span>
                     </div>
                   </div>
 
-                  {/* Vertical Knowledge List */}
+                  {/* Vertical Knowledge List - Single Radio Selection */}
                   <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-0.5">
                     {contextSnippets.map((snippet) => {
                       const isSelected = selectedKnowledgeIds.includes(snippet.id);
@@ -2952,6 +3009,8 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                         <button
                           key={snippet.id}
                           type="button"
+                          role="radio"
+                          aria-checked={isSelected}
                           onClick={() => toggleSnippetSelection(snippet.id)}
                           className={`w-full text-start px-3 py-1.5 rounded-xl flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer select-none border ${
                             isSelected
@@ -2960,16 +3019,23 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                           }`}
                           title={
                             isSelected 
-                              ? (language === 'ar' ? `مفعّل في الموديل: "${snippet.title}" (انقر للإلغاء والعودة للتحدث الطبيعي)` : `Active: "${snippet.title}" (Click to deselect)`)
-                              : (language === 'ar' ? `غير مفعّل: "${snippet.title}" (انقر للتفعيل وتقييد الموديل بالمعرفة)` : `Inactive: "${snippet.title}" (Click to activate)`)
+                              ? (language === 'ar' ? `محدد براديو: "${snippet.title}" (انقر للإلغاء والعودة للتحدث الطبيعي)` : `Selected: "${snippet.title}" (Click to deselect)`)
+                              : (language === 'ar' ? `انقر لتحديد "${snippet.title}" حصراً كمعرفة نشطة (راديو)` : `Click to select "${snippet.title}" exclusively (Radio)`)
                           }
                         >
                           <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <i className={`text-[11px] shrink-0 ${
-                              isSelected 
-                                ? 'fa-solid fa-square-check text-emerald-400' 
-                                : 'fa-regular fa-square text-zinc-500'
-                            }`}></i>
+                            {/* Radio indicator */}
+                            <div 
+                              className={`w-3.5 h-3.5 rounded-full flex items-center justify-center border transition-all duration-200 shrink-0 ${
+                                isSelected 
+                                  ? 'border-emerald-400 bg-emerald-500/20 ring-2 ring-emerald-500/30' 
+                                  : 'border-zinc-600 bg-zinc-800/80 hover:border-zinc-400'
+                              }`}
+                            >
+                              {isSelected && (
+                                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]"></div>
+                              )}
+                            </div>
                             <i className={`text-[9px] shrink-0 ${snippet.type === 'url' ? 'fa-solid fa-globe text-cyan-400' : 'fa-solid fa-file-lines text-amber-400'}`}></i>
                             <span className="text-[10px] font-bold truncate">
                               {snippet.title}
@@ -2981,7 +3047,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                               ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/30' 
                               : 'bg-zinc-800 text-zinc-500'
                           }`}>
-                            {isSelected ? (language === 'ar' ? 'محدد ومربوط' : 'Bounded') : (language === 'ar' ? 'غير محدد' : 'Inactive')}
+                            {isSelected ? (language === 'ar' ? 'محدد حالياً' : 'Selected') : (language === 'ar' ? 'غير محدد' : 'Inactive')}
                           </span>
                         </button>
                       );
@@ -3000,7 +3066,18 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
               </div>
            )}
 
-           <div className="flex gap-2">
+           <div className="flex items-center gap-2">
+              {isActive && (
+                <button 
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('lahja_minimize_call'))}
+                  className="h-10 lg:h-12 px-3 bg-zinc-900/90 hover:bg-emerald-500/20 border border-emerald-500/40 rounded-xl flex items-center gap-1.5 text-emerald-400 hover:text-white transition-all shadow-lg active:scale-95 text-xs font-bold"
+                  title={language === 'ar' ? 'تصغير إلى شاشة منبثقة عائمة (متابعة الدردشة أثناء تصفح التطبيق)' : 'Minimize to Floating Pop-up Window'}
+                >
+                  <i className="fa-solid fa-down-left-and-up-right-to-center text-xs"></i>
+                  <span className="hidden sm:inline">{language === 'ar' ? 'شاشة منبثقة' : 'Pop-up'}</span>
+                </button>
+              )}
               <button onClick={() => setShowGallery(true)} className="w-10 h-10 lg:w-12 lg:h-12 bg-zinc-900/80 border border-white/10 rounded-xl flex items-center justify-center text-white hover:bg-zinc-800 transition-all shadow-lg" title="Gallery"><i className="fas fa-film text-xs"></i></button>
               <div onClick={toggleView} className="w-24 lg:w-40 aspect-video rounded-2xl overflow-hidden border-2 border-white/20 shadow-2xl hover:scale-105 active:scale-95 cursor-pointer bg-zinc-900">
                  {mainView === 'camera' ? (
@@ -3151,7 +3228,17 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
               </button>
 
               {isActive ? (
-                <button onClick={stopSession} className="h-12 lg:h-14 px-8 lg:px-12 bg-rose-500 hover:bg-rose-600 text-white rounded-full font-black text-[10px] uppercase tracking-widest shadow-xl shadow-rose-500/30 transition-all active:scale-95 flex items-center gap-3"><i className="fas fa-phone-slash"></i><span>{language === 'ar' ? 'إنهاء' : 'END'}</span></button>
+                <div className="flex items-center gap-2">
+                  <button onClick={stopSession} className="h-12 lg:h-14 px-7 lg:px-10 bg-rose-500 hover:bg-rose-600 text-white rounded-full font-black text-[10px] uppercase tracking-widest shadow-xl shadow-rose-500/30 transition-all active:scale-95 flex items-center gap-2.5"><i className="fas fa-phone-slash"></i><span>{language === 'ar' ? 'إنهاء' : 'END'}</span></button>
+                  <button 
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent('lahja_minimize_call'))}
+                    className="w-12 h-12 lg:w-14 lg:h-14 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-emerald-400 hover:text-emerald-300 flex items-center justify-center transition-all active:scale-95 shadow-xl"
+                    title={language === 'ar' ? 'تصغير إلى شاشة منبثقة عائمة' : 'Minimize to Floating Screen'}
+                  >
+                    <i className="fa-solid fa-window-restore text-sm"></i>
+                  </button>
+                </div>
               ) : (
                 <button onClick={() => { startSession(); }} disabled={status === 'connecting'} className="h-12 lg:h-14 px-8 lg:px-12 bg-white text-black rounded-full font-black text-[10px] uppercase tracking-widest shadow-xl transition-all active:scale-95 flex items-center gap-3 disabled:opacity-50"><i className={`fas ${status === 'connecting' ? 'fa-spinner fa-spin' : 'fa-phone'}`}></i><span>{language === 'ar' ? 'بدء' : 'CALL'}</span></button>
               )}
