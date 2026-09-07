@@ -1,0 +1,13 @@
+{
+  "name": " Mohaiil V1",
+  "description": "A sophisticated AI assistant specializing in Saudi Arabic dialects with real-time voice and vision interaction capabilities.",
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ],
+  "requestFramePermissions": [
+    "microphone",
+    "camera",
+    "display-capture",
+    "geolocation"
+  ]
+}

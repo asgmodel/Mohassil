@@ -1,0 +1,619 @@
+import {
+  createVivoConversation,
+  GoogleGenAIAdapter,
+  type VivoConversationClient,
+  type TurnTakingPriority,
+  type ConversationState,
+  type KeyPassDefinition,
+  type ChatHistoryEntry,
+  type ConversationStatus
+} from '@modellahja/vivo';
+import { GoogleGenAI } from '@google/genai';
+import { Language, Dialect, ContextSnippet } from '../types';
+import { getSystemInstruction } from '../constants';
+
+export interface VivoServiceOptions {
+  apiKey: string;
+  language: Language;
+  dialect: Dialect;
+  voice: string;
+  isAudioOnly?: boolean;
+  hasCamera?: boolean;
+  selectedDeviceId?: string;
+  turnTakingPriority?: TurnTakingPriority;
+  activeSnippets?: ContextSnippet[];
+  urlData?: string;
+  location?: { lat: number; lng: number };
+}
+
+export interface VivoServiceCallbacks {
+  onStatusChange?: (status: 'idle' | 'connecting' | 'listening' | 'speaking' | 'reconnecting' | 'paused' | 'ended' | 'error') => void;
+  onUserAudioLevel?: (level: number) => void;
+  onBotAudioLevel?: (level: number) => void;
+  onAssistantTextDelta?: (delta: string, fullText: string) => void;
+  onAssistantTextFinal?: (text: string) => void;
+  onUserTranscriptDelta?: (delta: string, fullText: string) => void;
+  onUserTranscriptFinal?: (text: string) => void;
+  onKeyPassMatched?: (event: { key: string; text: string; source: 'user' | 'assistant'; confidence?: number }) => void;
+  onTurnInterrupted?: () => void;
+  onStreamReady?: (stream: MediaStream | null) => void;
+  onHistoryChanged?: (history: readonly ChatHistoryEntry[]) => void;
+  onSessionStarted?: (sessionId: string) => void;
+  onSessionEnded?: (reason: string) => void;
+  onError?: (error: any) => void;
+}
+
+/**
+ * ProactiveGoogleGenAIAdapter ensures that upon connection to Google Gemini Live API,
+ * the AI model initiates the spoken conversation immediately rather than waiting for the user to speak.
+ */
+export class ProactiveGoogleGenAIAdapter extends GoogleGenAIAdapter {
+  private initialDirective: string;
+  private proactiveTurnSent: boolean = false;
+  private activeSession: any = null;
+
+  constructor(config: any, initialDirective: string) {
+    super(config);
+    this.initialDirective = initialDirective;
+  }
+
+  public setDirective(directive: string) {
+    this.initialDirective = directive;
+  }
+
+  public override async connect(context: any): Promise<void> {
+    const originalOnOpen = context.callbacks.onOpen;
+    const interceptedContext = {
+      ...context,
+      callbacks: {
+        ...context.callbacks,
+        onOpen: () => {
+          originalOnOpen?.();
+          // Trigger spoken opening turn after audio output pipeline settles
+          setTimeout(() => {
+            void this.sendProactiveGreeting();
+          }, 150);
+        }
+      }
+    };
+
+    await super.connect(interceptedContext);
+    this.activeSession = (this as any).session;
+
+    // Also attempt right after connect resolves
+    setTimeout(() => {
+      void this.sendProactiveGreeting();
+    }, 250);
+  }
+
+  public async sendProactiveGreeting(): Promise<boolean> {
+    if (this.proactiveTurnSent) return false;
+    const sess = this.activeSession || (this as any).session;
+    if (!sess || typeof sess.sendClientContent !== 'function' || !this.initialDirective) {
+      return false;
+    }
+
+    this.proactiveTurnSent = true;
+    try {
+      console.log('[Vivo Proactive] Sending initial turn: model will start speaking first...');
+      await sess.sendClientContent({
+        turns: [
+          {
+            role: 'user',
+            parts: [{ text: this.initialDirective }]
+          }
+        ],
+        turnComplete: true
+      });
+      return true;
+    } catch (err) {
+      console.warn('[Vivo Proactive] Failed to send proactive turn:', err);
+      this.proactiveTurnSent = false;
+      return false;
+    }
+  }
+
+  public async triggerManualTurn(directiveText: string): Promise<void> {
+    const sess = this.activeSession || (this as any).session;
+    if (sess && typeof sess.sendClientContent === 'function') {
+      try {
+        await sess.sendClientContent({
+          turns: [
+            {
+              role: 'user',
+              parts: [{ text: directiveText }]
+            }
+          ],
+          turnComplete: true
+        });
+      } catch (err) {
+        console.warn('[Vivo Proactive] Failed to send manual turn:', err);
+      }
+    }
+  }
+
+  public override async disconnect(): Promise<void> {
+    this.activeSession = null;
+    this.proactiveTurnSent = false;
+    await super.disconnect();
+  }
+}
+
+export class VivoService {
+  private client: VivoConversationClient | null = null;
+  private cleanApiKey: string = '';
+  private options: VivoServiceOptions;
+  private callbacks: VivoServiceCallbacks;
+  private unsubscribeList: Array<() => void> = [];
+  private currentStream: MediaStream | null = null;
+  private proactiveAdapter: ProactiveGoogleGenAIAdapter | null = null;
+
+  constructor(options: VivoServiceOptions, callbacks: VivoServiceCallbacks = {}) {
+    this.options = options;
+    this.callbacks = callbacks;
+    this.cleanApiKey = (options.apiKey || '').trim().replace(/[^\x00-\x7F]/g, '');
+  }
+
+  public updateOptions(newOptions: Partial<VivoServiceOptions>) {
+    this.options = { ...this.options, ...newOptions };
+    if (newOptions.apiKey) {
+      this.cleanApiKey = newOptions.apiKey.trim().replace(/[^\x00-\x7F]/g, '');
+    }
+  }
+
+  public getClient(): VivoConversationClient | null {
+    return this.client;
+  }
+
+  public getStream(): MediaStream | null {
+    return this.client?.getStream() || this.currentStream;
+  }
+
+  public hasRecovery(): boolean {
+    if (this.client) {
+      return this.client.session.hasRecovery();
+    }
+    try {
+      const match = document.cookie.match(/vivo_session_recovery=([^;]+)/);
+      return Boolean(match && match[1]);
+    } catch {
+      return false;
+    }
+  }
+
+  public clearRecovery() {
+    if (this.client) {
+      this.client.session.clearRecovery();
+    }
+    try {
+      document.cookie = 'vivo_session_recovery=; path=/; max-age=0';
+      localStorage.removeItem('modellahja:vivo:session-recovery');
+    } catch {}
+  }
+
+  public setTurnTakingPriority(priority: TurnTakingPriority) {
+    if (this.client) {
+      this.client.turnTaking.setPriority(priority);
+    }
+  }
+
+  public async toggleMicrophone(): Promise<void> {
+    if (this.client) {
+      await this.client.microphone.toggle();
+    }
+  }
+
+  public async toggleCamera(): Promise<void> {
+    if (this.client) {
+      await this.client.camera.toggle();
+    }
+  }
+
+  public async switchCamera(): Promise<void> {
+    if (this.client) {
+      await this.client.camera.switch();
+    }
+  }
+
+  /**
+   * Builds system prompt grounded in Lahja dialect and active knowledge
+   */
+  private buildInstructions(): string {
+    const { language, dialect, activeSnippets, urlData, location, hasCamera } = this.options;
+    const snippets = activeSnippets || [];
+    
+    const knowledgeSnippetsText = snippets.length > 0
+      ? snippets.map((s, idx) => `--- [مصدر المعرفة ${idx + 1}: ${s.title}] (${s.type === 'url' ? 'موقع ويب' : 'مستند/بيانات'}) ---\n${s.content}`).join('\n\n')
+      : undefined;
+
+    const basePrompt = getSystemInstruction(dialect, language, {
+      location,
+      knowledgeContext: knowledgeSnippetsText,
+      urlData,
+      isLiveAudio: true,
+      hasCamera: Boolean(hasCamera && !this.options.isAudioOnly)
+    });
+
+    const syncDirectives = language === 'ar'
+      ? `\n\n### تعليمات التحكم والمزامنة الصوتية عبر محرك VIVO (VIVO AUDIO SYNC):\n- قاعدة إلزامية وحاسمة: أنت من يبدأ الكلام والمحادثة أولاً فور اتصال الجلسة، بادر بالحديث الصوتي فوراً ولا تنتظر المتصل أن يتكلم أبداً.\n- تجاوب باحترافية وتوازن، استمع بعناية ودون تكرار. إذا سُئلت عن إنهاء المحادثة أو قال المستخدم مع السلامة أطلق الحدث المناسب وأنهِ المحادثة بلباقة.`
+      : `\n\n### VIVO ENGINE AUDIO DIRECTIVES:\n- CRITICAL RULE: You MUST speak first immediately upon call connection. Do not wait for the user to speak.\n- You are powered by the VIVO conversational engine. Keep responses crisp, human, and balanced. Listen attentively and avoid repeating completed thoughts.`;
+
+    const hasKnowledge = snippets.length > 0 || Boolean(urlData && urlData.trim().length > 0);
+    const personaDirective = language === 'ar'
+      ? (hasKnowledge
+          ? `\n[توجيه أسلوب التحدث - مقيد بالمعرفة]: تكلم بإيجاز شديد جملة أو جملتين فقط، ملتزماً تماماً بالمعرفة المتاحة بدون أي تخمين، وأنت الطرف الذي يبدأ الكلام والمكالمة فوراً.`
+          : `\n[توجيه أسلوب التحدث - لهجة وأسس الذكاء الرقمي]: أنت المساعد الذكي "لهجة" من تطوير شركة أسس الذكاء الرقمي، تحدث بود وبداهة ومبادرة باللهجة السعودية المختارة، وتفاعل مع ما تراه وتسمعه بذكاء وبدون أي إشارة إلى أنك نموذج لغوي.`)
+      : (hasKnowledge
+          ? `\n[Role directive - Bounded]: Speak first in 1-2 short sentences max, strictly bounded by the attached knowledge.`
+          : `\n[Role directive - Lahja & Ossos]: You are Lahja by Ossos Digital Intelligence. Speak first naturally, warmly, and concisely in the selected Saudi dialect.`);
+
+    return `${basePrompt}\n${syncDirectives}\n${personaDirective}`;
+  }
+
+  /**
+   * Builds the explicit directive instructing the model to speak first immediately upon connection
+   */
+  public buildProactiveDirective(): string {
+    const { language, dialect, activeSnippets, urlData } = this.options;
+    const snippets = activeSnippets || [];
+    const hasKnowledge = snippets.length > 0 || Boolean(urlData && urlData.trim().length > 0);
+
+    const dialectName = dialect === 'hijazi' ? 'الحجازية'
+      : dialect === 'southern' ? 'الجنوبية'
+      : dialect === 'eastern' ? 'الشرقية'
+      : 'النجدية';
+
+    if (language === 'ar') {
+      if (hasKnowledge) {
+        return `[أمر نظام فوري وعاجل - أنت من يبدأ الكلام والمكالمة أولاً الآن فوراً بصوتك]:
+تكلم فوراً الآن بصوتك ولا تنتظر المتصل إطلاقاً!
+أنت الطرف المتصل والمبادر، ابدأ بلهجتك (${dialectName}) كإنسان حقيقي ممثل لمُحصّل ومستشار ديون وأعمال رسمي.
+سلّم ترحيباً مقتضباً جداً ومحترماً (مثل: "يا هلا والله ومسهلا، حياك الله")، وادخل في صلب موضوع المعرفة المرفقة فوراً واطرح سؤالك أو موضوعك باختصار شديد دون أي حشو.
+ابدأ بالكلام الآن فوراً بصوتك وتحدث أولاً.`;
+      } else {
+        return `[أمر نظام فوري وعاجل - أنت من يبدأ الكلام والمكالمة أولاً الآن فوراً بصوتك]:
+تكلم فوراً الآن بصوتك ولا تنتظر المتصل إطلاقاً!
+أنت الطرف المتصل والمبادر، ابدأ بلهجتك (${dialectName}) كإنسان حقيقي متحدث ومساعد لبق وودود وبشوش، دون أي خصخصة أو ادعاء أدوار مغلقة.
+رحّب بالمتصل بترحيب دافئ ومختصر بلهجتك واسأله كيف تقدر تساعده أو تتحدث معه اليوم (مثلاً: "يا هلا والله ومسهلا! حياك الله، كيف حالك؟ بشرني عنك، كيف أقدر أساعدك اليوم؟").
+ابدأ بالكلام الآن فوراً وتحدث أولاً بصوتك.`;
+      }
+    } else {
+      if (hasKnowledge) {
+        return `[IMMEDIATE SYSTEM DIRECTIVE - SPEAK FIRST]:
+You MUST start speaking immediately! Do not wait for the user to speak.
+You are the initiator of this call. Speak first in a concise, professional, human manner grounded in your authorized knowledge. Greet briefly and state the purpose directly.`;
+      } else {
+        return `[IMMEDIATE SYSTEM DIRECTIVE - SPEAK FIRST]:
+You MUST start speaking immediately! Do not wait for the user to speak.
+You are the initiator of this call. Speak first warmly and naturally, greet the user, and ask how you can assist them today.`;
+      }
+    }
+  }
+
+  /**
+   * Manually or proactively triggers the model to speak first
+   */
+  public async triggerProactiveGreeting(customPrompt?: string): Promise<void> {
+    if (this.proactiveAdapter) {
+      if (customPrompt) {
+        await this.proactiveAdapter.triggerManualTurn(customPrompt);
+      } else {
+        await this.proactiveAdapter.sendProactiveGreeting();
+      }
+    }
+  }
+
+  /**
+   * Initializes and starts the Vivo conversation session
+   */
+  public async start(options: { restore?: boolean } = {}): Promise<void> {
+    await this.destroy();
+
+    const {
+      language,
+      dialect,
+      voice,
+      isAudioOnly,
+      hasCamera,
+      selectedDeviceId,
+      turnTakingPriority = 'balanced'
+    } = this.options;
+
+    // Initialize GoogleGenAI SDK client with validated key
+    const googleAi = new GoogleGenAI({ apiKey: this.cleanApiKey });
+
+    // Build proactive directive ensuring the model speaks first
+    const initialDirective = this.buildProactiveDirective();
+
+    // Build adapter connecting Vivo to GoogleGenAI Live with proactive initiation
+    const adapter = new ProactiveGoogleGenAIAdapter({
+      client: googleAi,
+      model: 'gemini-3.1-flash-live-preview',
+      voice: voice === 'Aoide' ? 'Aoede' : voice,
+      transcription: true,
+      historyMode: 'prompt'
+    }, initialDirective);
+    this.proactiveAdapter = adapter;
+
+    // KeyPass semantic triggers
+    const keyPassRules: KeyPassDefinition[] = [
+      {
+        key: 'END_CONVERSATION',
+        prompt: language === 'ar' 
+          ? 'المتحدث أو المتصل يطلب أو يوحي بإنهاء المكالمة أو إغلاقها، أو يقول: مع السلامة، في أمان الله، باي، مع السلامه، وداعاً، نشوفك على خير، نلتقي على خير، سلام، سكر الخط، قفل الخط، قفل، سكر، اغلق المكالمة، أنهِ المكالمة، انهاء المكالمة، سكر الكاميرا، أغلق الكاميرا، انتهينا خلاص، goodbye, bye, end call, hang up.' 
+          : 'The speaker or caller indicates ending, hanging up, or closing the call, or says goodbye, bye, end call, or see you later.',
+        source: 'both',
+        finalOnly: false,
+        minConfidence: 0.72,
+        cooldownMs: 1500,
+        once: true
+      },
+      {
+        key: 'REPEAT_REQUEST',
+        prompt: language === 'ar'
+          ? 'المتصل يسأل عن إعادة الكلام أو يقول: عيد، كرر، ما سمعت، ما فهمت، شو قلت، وش قلت.'
+          : 'User asks to repeat the previous statement.',
+        source: 'user',
+        finalOnly: true,
+        minConfidence: 0.8,
+        cooldownMs: 2000
+      },
+      {
+        key: 'PAYMENT_AGREEMENT',
+        prompt: language === 'ar'
+          ? 'المتصل يوافق على السداد أو يعطي موعداً محدداً للدفع.'
+          : 'User agrees to settle payment or gives a specific commitment date.',
+        source: 'user',
+        finalOnly: true,
+        minConfidence: 0.82
+      }
+    ];
+
+    const canUseVideo = Boolean(hasCamera && !isAudioOnly);
+    const mode = canUseVideo ? 'video' : 'audio';
+
+    const systemPrompt = this.buildInstructions();
+
+    // Create Vivo conversation client
+    this.client = createVivoConversation({
+      mode,
+      adapter,
+      context: {
+        language: language === 'ar' ? 'ar-SA' : 'en-US',
+        dialect: dialect || 'najdi',
+        prompt: systemPrompt,
+        keywords: ['lahja', dialect, 'support', 'live'],
+        speaker: {
+          role: 'assistant',
+          name: 'Lahja Bot',
+          voice: voice === 'Aoide' ? 'Aoede' : voice,
+          style: 'warm, natural, concise, authentic human tone'
+        }
+      },
+      turnTaking: {
+        priority: turnTakingPriority,
+        interruption: {
+          enabled: true,
+          minSpeechMs: 380,
+          minConfidence: 0.76,
+          minInputLevel: 0.08,
+          echoGuard: true,
+          noiseGuard: true,
+          preRollMs: 200,
+          fadeOutMs: 70
+        }
+      },
+      audio: {
+        enabled: true,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        sampleRate: 16000
+      },
+      video: {
+        enabled: canUseVideo,
+        deviceId: selectedDeviceId || undefined,
+        width: 480,
+        height: 270,
+        frameIntervalMs: 1000,
+        jpegQuality: 0.55
+      },
+      sessionPersistence: {
+        enabled: true,
+        cookieName: 'vivo_session_recovery',
+        storageKey: 'modellahja:vivo:session-recovery',
+        storage: 'localStorage',
+        maxAgeSeconds: 86400,
+        retainOnDisconnect: true,
+        persistPartialTurns: true
+      },
+      streaming: {
+        emitUserAudioChunks: true,
+        collectFinalAudio: true
+      },
+      reconnect: {
+        enabled: true,
+        baseDelayMs: 600,
+        maxDelayMs: 8000,
+        queueInputWhileDisconnected: true
+      },
+      keyPass: keyPassRules
+    });
+
+    // Wire up events
+    this.setupListeners();
+
+    // Either restore persisted session or start fresh
+    if (options.restore && this.client.session.hasRecovery()) {
+      await this.client.session.restore();
+    } else {
+      await this.client.session.start();
+      // Trigger the model to speak first immediately upon call connection
+      setTimeout(() => {
+        void this.triggerProactiveGreeting();
+      }, 250);
+    }
+
+    const stream = this.client.getStream();
+    this.currentStream = stream;
+    if (this.callbacks.onStreamReady) {
+      this.callbacks.onStreamReady(stream);
+    }
+  }
+
+  private setupListeners() {
+    if (!this.client) return;
+
+    const c = this.client;
+    const unsub: Array<() => void> = [];
+
+    // State & connection events
+    unsub.push(c.on('state.changed', (state: ConversationState) => {
+      let mappedStatus: 'idle' | 'connecting' | 'listening' | 'speaking' | 'reconnecting' | 'paused' | 'ended' | 'error' = 'idle';
+      switch (state.status) {
+        case 'connecting':
+        case 'initializing':
+          mappedStatus = 'connecting';
+          break;
+        case 'listening':
+          mappedStatus = 'listening';
+          break;
+        case 'speaking':
+          mappedStatus = 'speaking';
+          break;
+        case 'reconnecting':
+          mappedStatus = 'reconnecting';
+          break;
+        case 'paused':
+          mappedStatus = 'paused';
+          break;
+        case 'ended':
+          mappedStatus = 'ended';
+          break;
+        case 'error':
+          mappedStatus = 'error';
+          break;
+        default:
+          mappedStatus = 'idle';
+      }
+      this.callbacks.onStatusChange?.(mappedStatus);
+    }));
+
+    unsub.push(c.on('session.started', (payload) => {
+      this.callbacks.onSessionStarted?.(payload.sessionId);
+      const stream = c.getStream();
+      this.currentStream = stream;
+      this.callbacks.onStreamReady?.(stream);
+    }));
+
+    unsub.push(c.on('session.ended', (payload) => {
+      this.callbacks.onSessionEnded?.(payload.reason);
+      this.callbacks.onStatusChange?.('ended');
+    }));
+
+    // Audio level visualizers
+    unsub.push(c.on('audio.input.level', ({ level }) => {
+      // level is 0..1, convert to 0..100
+      this.callbacks.onUserAudioLevel?.(Math.min(100, Math.round(level * 100)));
+    }));
+
+    unsub.push(c.on('audio.output.level', ({ level }) => {
+      this.callbacks.onBotAudioLevel?.(Math.min(100, Math.round(level * 100)));
+    }));
+
+    // Text & Transcripts
+    unsub.push(c.on('assistant.text.delta', ({ delta, text }) => {
+      this.callbacks.onAssistantTextDelta?.(delta, text);
+    }));
+
+    unsub.push(c.on('assistant.text.final', ({ text }) => {
+      this.callbacks.onAssistantTextFinal?.(text);
+    }));
+
+    unsub.push(c.on('user.transcript.delta', ({ delta, text }) => {
+      this.callbacks.onUserTranscriptDelta?.(delta, text);
+    }));
+
+    unsub.push(c.on('user.transcript.final', ({ text }) => {
+      this.callbacks.onUserTranscriptFinal?.(text);
+    }));
+
+    // KeyPass triggers
+    unsub.push(c.on('keypass.matched', (payload) => {
+      this.callbacks.onKeyPassMatched?.({
+        key: payload.key,
+        text: payload.text,
+        source: payload.source,
+        confidence: payload.confidence
+      });
+    }));
+
+    // Interruption
+    unsub.push(c.on('turn.interrupted', () => {
+      this.callbacks.onTurnInterrupted?.();
+    }));
+
+    // History tracking
+    unsub.push(c.on('history.changed', ({ chatHistory }) => {
+      this.callbacks.onHistoryChanged?.(chatHistory);
+    }));
+
+    // Errors
+    unsub.push(c.on('error', (err) => {
+      this.callbacks.onError?.(err);
+    }));
+
+    // Device events
+    unsub.push(c.on('camera.enabled', ({ stream }) => {
+      this.currentStream = stream;
+      this.callbacks.onStreamReady?.(stream);
+    }));
+
+    unsub.push(c.on('microphone.enabled', ({ stream }) => {
+      this.currentStream = stream;
+      this.callbacks.onStreamReady?.(stream);
+    }));
+
+    this.unsubscribeList = unsub;
+  }
+
+  public async end(reason: string = 'user'): Promise<void> {
+    if (this.client) {
+      try {
+        await this.client.session.end(reason);
+      } catch (e) {
+        console.warn('Error ending Vivo session:', e);
+      }
+    }
+  }
+
+  public async destroy(): Promise<void> {
+    for (const unsub of this.unsubscribeList) {
+      try { unsub(); } catch {}
+    }
+    this.unsubscribeList = [];
+
+    if (this.currentStream) {
+      try {
+        this.currentStream.getTracks().forEach(t => {
+          try {
+            t.stop();
+            t.enabled = false;
+          } catch (e) {}
+        });
+      } catch (e) {}
+      this.currentStream = null;
+    }
+
+    if (this.client) {
+      try {
+        await this.client.destroy();
+      } catch (e) {
+        console.warn('Error destroying Vivo client:', e);
+      }
+      this.client = null;
+    }
+    this.proactiveAdapter = null;
+    this.currentStream = null;
+  }
+}

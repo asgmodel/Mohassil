@@ -1,0 +1,112 @@
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: snippets
+    // Document ID: auto-generated
+    // Fields:
+    //   - title: string (required, 1-100 chars)
+    //   - content: string (required)
+    //   - userId: string (required, must match auth.uid)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: conversations
+    // Document ID: auto-generated
+    // Fields:
+    //   - title: string (required, 1-100 chars)
+    //   - userId: string (required, must match auth.uid)
+    //   - updatedAt: timestamp (required)
+    //   - dialect: string (required)
+    //
+    // Collection: conversations/{conversationId}/messages
+    // Document ID: auto-generated
+    // Fields:
+    //   - role: string (required, 'user' or 'assistant')
+    //   - content: string (required)
+    //   - timestamp: timestamp (required)
+    //   - attachments: list (optional)
+    //
+    // ===============================================================
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "engneerazdd@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidSnippet(data) {
+      return data.keys().hasAll(['title', 'content', 'userId', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 100 &&
+             data.content is string && data.content.size() > 0 &&
+             data.userId == request.auth.uid &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['title', 'userId', 'updatedAt', 'dialect']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 100 &&
+             data.userId == request.auth.uid &&
+             data.updatedAt is timestamp &&
+             data.dialect is string;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['role', 'content', 'timestamp']) &&
+             data.role in ['user', 'assistant'] &&
+             data.content is string &&
+             data.timestamp is timestamp;
+    }
+
+    function isValidActiveSession(data) {
+      return data.keys().hasAll(['isActive', 'sessionId', 'updatedAt']) &&
+             data.isActive is bool &&
+             data.sessionId is string && data.sessionId.size() <= 128 &&
+             data.updatedAt is timestamp;
+    }
+
+    match /active_sessions/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isOwner(userId) && isValidActiveSession(request.resource.data);
+      allow update: if isOwner(userId) && isValidActiveSession(request.resource.data);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    match /snippets/{snippetId} {
+      allow read: if isOwner(resource.data.userId) || isAdmin();
+      allow create: if isAuthenticated() && isValidSnippet(request.resource.data);
+      allow update: if isOwner(resource.data.userId) && isValidSnippet(request.resource.data);
+      allow delete: if isOwner(resource.data.userId) || isAdmin();
+    }
+
+    match /conversations/{conversationId} {
+      allow read: if isOwner(resource.data.userId) || isAdmin();
+      allow create: if isAuthenticated() && isValidConversation(request.resource.data);
+      allow update: if isOwner(resource.data.userId) && isValidConversation(request.resource.data);
+      allow delete: if isOwner(resource.data.userId) || isAdmin();
+
+      match /messages/{messageId} {
+        allow read: if isOwner(get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId) || isAdmin();
+        allow create: if isAuthenticated() && isValidMessage(request.resource.data) && isOwner(get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId);
+        allow update: if isOwner(get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId) && isValidMessage(request.resource.data);
+        allow delete: if isOwner(get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId) || isAdmin();
+      }
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isOwner(userId) && request.resource.data.role == 'user';
+      allow update: if isAdmin() || (isOwner(userId) && request.resource.data.role == resource.data.role);
+    }
+  }
+}

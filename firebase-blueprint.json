@@ -1,0 +1,70 @@
+
+{
+  "entities": {
+    "Snippet": {
+      "title": "Snippet",
+      "description": "A knowledge snippet or context data for the prompt.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "The title of the snippet." },
+        "content": { "type": "string", "description": "The content of the snippet." },
+        "userId": { "type": "string", "description": "The ID of the user who owns the snippet." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "The time the snippet was created." }
+      },
+      "required": ["title", "content", "userId"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A chat conversation session.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "The title of the conversation." },
+        "userId": { "type": "string", "description": "The ID of the user who owns the conversation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "The time the conversation was last updated." },
+        "dialect": { "type": "string", "description": "The dialect used in the conversation." }
+      },
+      "required": ["title", "userId", "updatedAt", "dialect"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A message within a conversation.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["user", "assistant"], "description": "The role of the message sender." },
+        "content": { "type": "string", "description": "The content of the message." },
+        "timestamp": { "type": "string", "format": "date-time", "description": "The time the message was sent." },
+        "attachments": { "type": "array", "items": { "type": "object" }, "description": "Optional attachments." }
+      },
+      "required": ["role", "content", "timestamp"]
+    },
+    "ActiveSession": {
+      "title": "ActiveSession",
+      "description": "An active session status lock to prevent concurrent sessions across devices.",
+      "type": "object",
+      "properties": {
+        "isActive": { "type": "boolean", "description": "Is a session currently active." },
+        "sessionId": { "type": "string", "description": "Unique session ID." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last heartbeat update timestamp." }
+      },
+      "required": ["isActive", "sessionId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/active_sessions/{userId}": {
+      "schema": "ActiveSession",
+      "description": "Active session status locks for users."
+    },
+    "/snippets/{snippetId}": {
+      "schema": "Snippet",
+      "description": "Collection of knowledge snippets."
+    },
+    "/conversations/{conversationId}": {
+      "schema": "Conversation",
+      "description": "Collection of chat conversations."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Subcollection of messages within a conversation."
+    }
+  }
+}
