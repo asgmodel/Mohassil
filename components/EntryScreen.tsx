@@ -230,46 +230,13 @@ const EntryScreen: React.FC<EntryScreenProps> = ({ onKeySet, language, theme, on
     }
   };
 
-  const [isVerifying, setIsVerifying] = useState(false);
-
-  const verifyToken = (key: string): boolean => {
-    const cleanKey = key.trim();
-    return /^[a-fA-F0-9]{32}$/.test(cleanKey) || cleanKey.startsWith('lahja_v1.') || cleanKey.startsWith('AIzaSy') || cleanKey.startsWith('AQ.');
-  };
-
-  const handleVerifyAndLogin = async (key: string) => {
+  const handleVerifyAndLogin = (key: string) => {
     const cleanKey = key.trim();
     if (!cleanKey) return;
 
-    setIsVerifying(true);
     setError(null);
-    try {
-      const response = await fetch('/api/v1/keys/verify', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ key: cleanKey })
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.valid) {
-          onKeySet(cleanKey);
-          return;
-        }
-      }
-
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData.error || "Verification failed");
-    } catch (err: any) {
-      console.error("Verification error:", err);
-      setError(err.message || (language === 'ar' 
-        ? "رمز الدخول أو توكن محصل غير صالح، يرجى التأكد من الرمز وإعادة المحاولة." 
-        : "Invalid Mohassil token or key, please verify and try again."));
-    } finally {
-      setIsVerifying(false);
-    }
+    // إسناد مفتاح محصل مباشرة دون أي اختبار أو تحقق
+    onKeySet(cleanKey);
   };
 
   const handleGuestLogin = async () => {
@@ -658,6 +625,14 @@ const EntryScreen: React.FC<EntryScreenProps> = ({ onKeySet, language, theme, on
                     type="password"
                     value={manualKey}
                     onChange={(e) => setManualKey(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        const cleanKey = manualKey.trim();
+                        if (cleanKey) {
+                          handleVerifyAndLogin(cleanKey);
+                        }
+                      }
+                    }}
                     placeholder={t.enterKeyPlaceholder}
                     className={`w-full border-2 rounded-xl sm:rounded-2xl ${language === 'ar' ? 'pr-10 pl-4' : 'pl-10 pr-4'} py-3.5 sm:py-4 text-xs sm:text-sm font-mono tracking-widest outline-none transition-all ${
                       isDark 
@@ -669,30 +644,23 @@ const EntryScreen: React.FC<EntryScreenProps> = ({ onKeySet, language, theme, on
 
                 {/* Confirm API Key Button */}
                 <button 
+                  id="confirm-key-button"
+                  type="button"
                   onClick={() => {
                     const cleanKey = manualKey.trim();
                     if (cleanKey) {
                       handleVerifyAndLogin(cleanKey);
                     }
                   }}
-                  disabled={!manualKey.trim() || isVerifying}
+                  disabled={!manualKey.trim()}
                   className={`w-full py-3.5 sm:py-4 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-black transition-all active:scale-[0.98] mt-2 sm:mt-3 flex items-center justify-center gap-2 shadow-md ${
                     isDark 
                       ? 'bg-emerald-500 hover:bg-emerald-600 text-white disabled:bg-zinc-800 disabled:text-zinc-600 disabled:shadow-none shadow-emerald-500/10' 
                       : 'bg-zinc-900 hover:bg-black text-white disabled:bg-zinc-100 disabled:text-zinc-300 disabled:shadow-none shadow-zinc-900/10'
                   }`}
                 >
-                  {isVerifying ? (
-                    <>
-                      <i className="fas fa-spinner fa-spin text-sm"></i>
-                      <span>{language === 'ar' ? 'جاري التحقق من التوكن...' : 'Verifying token...'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <i className="fas fa-check-circle text-sm"></i>
-                      <span>{t.confirm}</span>
-                    </>
-                  )}
+                  <i className="fas fa-check-circle text-sm"></i>
+                  <span>{language === 'ar' ? 'إسناد المفتاح والدخول' : t.confirm}</span>
                 </button>
 
                 {/* Demo / Guest Login Button with emerald accents */}
