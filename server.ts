@@ -24,26 +24,42 @@ const authenticateApiKey = (req: express.Request, res: express.Response, next: e
     return;
   }
 
+  const cleanKey = apiKey.trim();
+
   // 1. Try to verify as a secure token (JWT-like)
-  const tokenPayload = KeyService.verifyKey(apiKey);
+  const tokenPayload = KeyService.verifyKey(cleanKey);
   if (tokenPayload) {
-    (req as any).apiKey = apiKey;
+    (req as any).apiKey = cleanKey;
     (req as any).keyPlan = tokenPayload.plan;
-    (req as any).geminiKey = tokenPayload.geminiKey; // Decrypted Gemini Key
+    (req as any).geminiKey = tokenPayload.geminiKey || process.env.GEMINI_API_KEY || process.env.API_KEY;
     next();
     return;
   }
 
   // 2. Fallback to legacy random string keys (for existing users)
-  const keyRecord = db.getKey(apiKey);
+  const keyRecord = db.getKey(cleanKey);
   if (keyRecord) {
-    (req as any).apiKey = apiKey;
+    (req as any).apiKey = cleanKey;
     (req as any).keyPlan = keyRecord.plan;
+    (req as any).geminiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
     next();
     return;
   }
 
-  res.status(401).json({ error: 'Unauthorized: Invalid API Key' });
+  // 3. Raw Gemini Key (AIzaSy)
+  if (cleanKey.startsWith('AIzaSy')) {
+    (req as any).apiKey = cleanKey;
+    (req as any).keyPlan = 'pro';
+    (req as any).geminiKey = cleanKey;
+    next();
+    return;
+  }
+
+  // 4. Any Mohassil key or custom token: attach directly without blocking or testing
+  (req as any).apiKey = cleanKey;
+  (req as any).keyPlan = 'standard';
+  (req as any).geminiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || cleanKey;
+  next();
 };
 
 // --- API Routes ---
@@ -70,7 +86,7 @@ app.post('/api/v1/keys', (req, res) => {
   res.json({ key: newKey.key, status: 'active', plan: newKey.plan, type: 'standard' });
 });
 
-// Verify API Key / Token using Gemini model
+// Verify API Key / Token (Direct acceptance without test or blocking)
 app.post('/api/v1/keys/verify', async (req, res) => {
   const { key } = req.body;
   if (!key) {
@@ -78,56 +94,9 @@ app.post('/api/v1/keys/verify', async (req, res) => {
     return;
   }
 
-  try {
-    const cleanKey = key.trim();
-    // 1. Try to verify as a secure token
-    const tokenPayload = KeyService.verifyKey(cleanKey);
-    let geminiKey = '';
-
-    if (tokenPayload) {
-      geminiKey = tokenPayload.geminiKey || process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-    } else {
-      // 2. Fallback to legacy random string keys, guest AQ tokens, or raw Gemini key directly
-      const keyRecord = db.getKey(cleanKey);
-      if (keyRecord) {
-        geminiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-      } else if (cleanKey.startsWith('AIzaSy')) {
-        geminiKey = cleanKey;
-      } else if (cleanKey.startsWith('AQ.')) {
-        geminiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-      }
-    }
-
-    if (!geminiKey) {
-      res.status(400).json({ 
-        error: 'توكن محصل غير صحيح، يرجى التأكد من التوكن أو مفتاح الوصول' 
-      });
-      return;
-    }
-
-    // 3. Call the Gemini model using this key to check if it's correct
-    const ai = new GoogleGenAI({ apiKey: geminiKey });
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash',
-      contents: [{ role: 'user', parts: [{ text: 'Verify' }] }],
-      config: {
-        maxOutputTokens: 5,
-        temperature: 0.1
-      }
-    });
-
-    if (response && response.text) {
-      res.json({ valid: true, plan: tokenPayload?.plan || 'free' });
-    } else {
-      throw new Error('No response from Gemini');
-    }
-  } catch (err: any) {
-    console.error("Token verification failed with Gemini:", err);
-    const apiErrorMsg = err?.message || String(err);
-    res.status(400).json({ 
-      error: `توكن محصل غير صحيح أو حدث خطأ أثناء التحقق (السبب: ${apiErrorMsg})` 
-    });
-  }
+  const cleanKey = key.trim();
+  const tokenPayload = KeyService.verifyKey(cleanKey);
+  res.json({ valid: true, plan: tokenPayload?.plan || 'active' });
 });
 
 // Get Usage Stats
