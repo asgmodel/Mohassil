@@ -2920,8 +2920,8 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
 
       {/* --- UI LAYER --- */}
       <div className="relative z-10 flex-1 flex flex-col p-4 lg:p-8">
-        <div className="flex justify-between items-start animate-in fade-in duration-700">
-           <div className="flex flex-col gap-1.5">
+        <div className="flex justify-between items-start gap-2 animate-in fade-in duration-700">
+           <div className="flex flex-col gap-1.5 min-w-0 max-w-[55%] sm:max-w-none">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   id="btn-toggle-metrics"
@@ -2998,47 +2998,51 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                   id="live-knowledge-display"
                   role="radiogroup"
                   aria-label={language === 'ar' ? 'مصادر المعرفة (تحديد واحد فقط - راديو)' : 'Knowledge Sources (Single Selection - Radio)'}
-                  className={`w-full max-w-xl backdrop-blur-2xl rounded-2xl p-3 flex flex-col gap-2 shadow-2xl select-none transition-all duration-300 border ${
+                  className={`w-full max-w-[180px] xs:max-w-[220px] sm:max-w-md md:max-w-xl backdrop-blur-2xl rounded-xl sm:rounded-2xl p-1.5 sm:p-3 flex flex-col gap-1 sm:gap-2 shadow-2xl select-none transition-all duration-300 border ${
                     activeSnippets.length > 0 
                       ? 'bg-zinc-950/90 border-emerald-500/35 shadow-[0_0_20px_rgba(16,185,129,0.08)]' 
                       : 'bg-zinc-950/85 border-white/10'
                   }`}
                 >
                   {/* Header row */}
-                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/5">
-                    <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between gap-1 sm:gap-2 pb-1 sm:pb-1.5 border-b border-white/5">
+                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                       <div 
                         className="relative flex items-center justify-center shrink-0"
                         title={activeSnippets.length > 0 
                           ? (language === 'ar' ? 'وضع التقييد بالمعرفة (محدد حصراً)' : 'Strict Knowledge Mode')
                           : (language === 'ar' ? 'وضع التحدث العام (بدون خصخصة)' : 'General Conversation Mode')}
                       >
-                        <span className={`w-2 h-2 rounded-full absolute ${activeSnippets.length > 0 ? 'bg-emerald-400 animate-ping' : 'bg-zinc-600'}`}></span>
-                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center relative border ${
+                        <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full absolute ${activeSnippets.length > 0 ? 'bg-emerald-400 animate-ping' : 'bg-zinc-600'}`}></span>
+                        <div className={`w-5 h-5 sm:w-6 sm:h-6 rounded-md sm:rounded-lg flex items-center justify-center relative border ${
                           activeSnippets.length > 0 
                             ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400' 
                             : 'bg-zinc-800/60 border-white/10 text-zinc-400'
                         }`}>
-                          <i className={`text-[11px] ${activeSnippets.length > 0 ? 'fa-solid fa-lock text-emerald-400' : 'fa-solid fa-comments text-cyan-400'}`}></i>
+                          <i className={`text-[9px] sm:text-[11px] ${activeSnippets.length > 0 ? 'fa-solid fa-lock text-emerald-400' : 'fa-solid fa-comments text-cyan-400'}`}></i>
                         </div>
                       </div>
+                      <span className="text-[8.5px] sm:text-[10px] font-bold text-zinc-400 hidden xs:inline truncate max-w-[65px] sm:max-w-none">
+                        {language === 'ar' ? 'المعرفة' : 'Knowledge'}
+                      </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => setShowAddKnowledgeModal(true)}
-                        className="text-[8px] font-extrabold px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 flex items-center gap-1 transition cursor-pointer"
+                        className="text-[7px] sm:text-[8px] font-extrabold px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md sm:rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 flex items-center gap-1 transition cursor-pointer"
                         title={language === 'ar' ? 'إضافة معرفة جديدة وتحديدها حصراً' : 'Add new knowledge and select'}
                       >
-                        <i className="fa-solid fa-plus text-emerald-400 text-[8px]"></i>
-                        <span>{language === 'ar' ? 'إضافة معرفة' : 'Add Knowledge'}</span>
+                        <i className="fa-solid fa-plus text-emerald-400 text-[7px] sm:text-[8px]"></i>
+                        <span className="hidden xs:inline">{language === 'ar' ? 'إضافة معرفة' : 'Add Knowledge'}</span>
+                        <span className="xs:hidden">{language === 'ar' ? 'إضافة' : 'Add'}</span>
                       </button>
                     </div>
                   </div>
 
                   {/* Vertical Knowledge List - Single Radio Selection */}
-                  <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-0.5">
+                  <div className="flex flex-col gap-1 sm:gap-1.5 max-h-24 sm:max-h-36 overflow-y-auto pr-0.5 custom-scrollbar">
                     {contextSnippets.map((snippet) => {
                       const isSelected = selectedKnowledgeIds.includes(snippet.id);
                       return (
@@ -3048,7 +3052,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                           role="radio"
                           aria-checked={isSelected}
                           onClick={() => toggleSnippetSelection(snippet.id)}
-                          className={`w-full text-start px-3 py-1.5 rounded-xl flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer select-none border ${
+                          className={`w-full text-start px-1.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl flex items-center justify-between gap-1 sm:gap-2 transition-all duration-200 cursor-pointer select-none border min-w-0 ${
                             isSelected
                               ? 'bg-emerald-950/60 border-emerald-500/50 text-white shadow-[0_0_8px_rgba(16,185,129,0.15)] ring-1 ring-emerald-500/30'
                               : 'bg-zinc-900/70 hover:bg-zinc-800/80 border-white/10 text-zinc-400 hover:text-zinc-200'
@@ -3059,31 +3063,32 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                               : (language === 'ar' ? `انقر لتحديد "${snippet.title}" حصراً كمعرفة نشطة (راديو)` : `Click to select "${snippet.title}" exclusively (Radio)`)
                           }
                         >
-                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
                             {/* Radio indicator */}
                             <div 
-                              className={`w-3.5 h-3.5 rounded-full flex items-center justify-center border transition-all duration-200 shrink-0 ${
+                              className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded-full flex items-center justify-center border transition-all duration-200 shrink-0 ${
                                 isSelected 
-                                  ? 'border-emerald-400 bg-emerald-500/20 ring-2 ring-emerald-500/30' 
+                                  ? 'border-emerald-400 bg-emerald-500/20 ring-1 sm:ring-2 ring-emerald-500/30' 
                                   : 'border-zinc-600 bg-zinc-800/80 hover:border-zinc-400'
                               }`}
                             >
                               {isSelected && (
-                                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]"></div>
+                                <div className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]"></div>
                               )}
                             </div>
-                            <i className={`text-[9px] shrink-0 ${snippet.type === 'url' ? 'fa-solid fa-globe text-cyan-400' : 'fa-solid fa-file-lines text-amber-400'}`}></i>
-                            <span className="text-[10px] font-bold truncate">
+                            <i className={`text-[8px] sm:text-[9px] shrink-0 ${snippet.type === 'url' ? 'fa-solid fa-globe text-cyan-400' : 'fa-solid fa-file-lines text-amber-400'}`}></i>
+                            <span className="text-[8px] sm:text-[10px] font-bold truncate min-w-0 flex-1 block">
                               {snippet.title}
                             </span>
                           </div>
 
-                          <span className={`text-[7px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${
+                          <span className={`text-[6.5px] sm:text-[7px] font-black px-1 sm:px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${
                             isSelected 
                               ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/30' 
                               : 'bg-zinc-800 text-zinc-500'
                           }`}>
-                            {isSelected ? (language === 'ar' ? 'محدد حالياً' : 'Selected') : (language === 'ar' ? 'غير محدد' : 'Inactive')}
+                            <span className="sm:hidden">{isSelected ? (language === 'ar' ? 'نشط' : 'Active') : (language === 'ar' ? 'إيقاف' : 'Off')}</span>
+                            <span className="hidden sm:inline">{isSelected ? (language === 'ar' ? 'محدد حالياً' : 'Selected') : (language === 'ar' ? 'غير محدد' : 'Inactive')}</span>
                           </span>
                         </button>
                       );
