@@ -55,6 +55,8 @@ const App: React.FC = () => {
       const initialVoice = (parsed && parsed.voice && ['Kore', 'Puck'].includes(parsed.voice)) ? parsed.voice : 'Puck';
       const baseConfig = parsed ? {
         ...parsed,
+        activeContextId: undefined,
+        activeContextIds: [],
         voice: initialVoice,
         mode: parsed.mode === 'chat' ? 'vision' : (parsed.mode || 'vision')
       } : {
@@ -65,7 +67,9 @@ const App: React.FC = () => {
         theme: 'dark',
         mode: 'vision',
         language: 'ar',
-        contextScope: 'all'
+        contextScope: 'all',
+        activeContextId: undefined,
+        activeContextIds: []
       };
       if (parsed && (!parsed.voice || !['Kore', 'Puck'].includes(parsed.voice))) {
         try {
@@ -77,6 +81,8 @@ const App: React.FC = () => {
         ...(forceVisionMode ? { mode: 'vision' as const } : {}),
         ...(urlApiKey ? { apiKey: urlApiKey } : {}),
         ...(urlData ? { urlData } : {}),
+        activeContextId: undefined,
+        activeContextIds: [],
         contextScope: urlContextScope || baseConfig.contextScope || 'all'
       };
     } catch (e) {
@@ -88,6 +94,8 @@ const App: React.FC = () => {
         theme: 'dark',
         mode: 'vision' as const,
         language: 'ar',
+        activeContextId: undefined,
+        activeContextIds: [],
         ...(forceVisionMode ? { mode: 'vision' as const } : {}),
         ...(urlApiKey ? { apiKey: urlApiKey } : {}),
         ...(urlData ? { urlData } : {}),
@@ -215,6 +223,13 @@ const App: React.FC = () => {
 
   const t = TRANSLATIONS[config.language];
   const currentConversation = conversations.find(c => c.id === currentId);
+
+  // Ensure that upon entering the app, no knowledge item is selected/checked by default
+  useEffect(() => {
+    try {
+      localStorage.removeItem('lahja_selected_knowledge_ids');
+    } catch(e) {}
+  }, []);
 
   useEffect(() => {
     if (!config.urlData) {
@@ -750,48 +765,22 @@ const App: React.FC = () => {
     return () => unsubscribe();
   }, [user]);
 
-  // Track known snippets to auto-activate and auto-link newly added knowledge snippets
-  const prevSnippetsIdsRef = useRef<Set<string>>(new Set(contextSnippets.map(s => s.id)));
-
-  // Validate active context and auto-activate new snippets when snippets change
+  // Validate active context when snippets change (clean up stale IDs if deleted, do not auto-activate by default)
   useEffect(() => {
     if (contextSnippets.length > 0) {
-      const currentIds = contextSnippets.map(s => s.id);
-      const newIds = currentIds.filter(id => !prevSnippetsIdsRef.current.has(id));
-      prevSnippetsIdsRef.current = new Set(currentIds);
-
-      // If new snippets were added, automatically activate and link them!
-      if (newIds.length > 0) {
-        setConfig(prev => {
-          const prevIds = (prev.activeContextIds || []).filter(id => currentIds.includes(id));
-          const merged = Array.from(new Set([...newIds, ...prevIds]));
-          return {
-            ...prev,
-            activeContextIds: merged,
-            activeContextId: newIds[0] || prev.activeContextId
-          };
-        });
-        try {
-          const stored = JSON.parse(localStorage.getItem('lahja_selected_knowledge_ids') || '[]');
-          const updatedStored = Array.from(new Set([...newIds, ...stored]));
-          localStorage.setItem('lahja_selected_knowledge_ids', JSON.stringify(updatedStored));
-        } catch(e) {}
-      } else {
-        if (config.activeContextId) {
-          const exists = contextSnippets.find(s => s.id === config.activeContextId);
-          if (!exists) {
-            setConfig(prev => ({ ...prev, activeContextId: undefined }));
-          }
+      if (config.activeContextId) {
+        const exists = contextSnippets.find(s => s.id === config.activeContextId);
+        if (!exists) {
+          setConfig(prev => ({ ...prev, activeContextId: undefined }));
         }
-        if (config.activeContextIds && config.activeContextIds.length > 0) {
-          const valid = config.activeContextIds.filter(id => contextSnippets.some(s => s.id === id));
-          if (valid.length !== config.activeContextIds.length) {
-            setConfig(prev => ({ ...prev, activeContextIds: valid }));
-          }
+      }
+      if (config.activeContextIds && config.activeContextIds.length > 0) {
+        const valid = config.activeContextIds.filter(id => contextSnippets.some(s => s.id === id));
+        if (valid.length !== config.activeContextIds.length) {
+          setConfig(prev => ({ ...prev, activeContextIds: valid }));
         }
       }
     } else {
-      prevSnippetsIdsRef.current.clear();
       if (config.activeContextId || (config.activeContextIds && config.activeContextIds.length > 0)) {
         setConfig(prev => ({ ...prev, activeContextId: undefined, activeContextIds: [] }));
       }

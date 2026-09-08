@@ -503,26 +503,8 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
   const isRtl = language === 'ar';
 
   // Selected knowledge IDs - Radio selection (strictly single-choice, at most ONE item)
-  const [selectedKnowledgeIds, setSelectedKnowledgeIds] = useState<string[]>(() => {
-    if (activeContextIds !== undefined) {
-      return activeContextIds.slice(0, 1);
-    }
-    try {
-      const saved = localStorage.getItem('lahja_selected_knowledge_ids');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return [parsed[0]];
-        }
-      }
-    } catch(e) {}
-    const linked = (contextSnippets || []).filter(s => s.linked !== false).map(s => s.id);
-    if (activeContextId && !linked.includes(activeContextId)) {
-      return [activeContextId];
-    }
-    if (linked.length > 0) return [linked[0]];
-    return [];
-  });
+  // By default on entry: strictly NO snippet selected ([]), until the user explicitly clicks/checks one
+  const [selectedKnowledgeIds, setSelectedKnowledgeIds] = useState<string[]>([]);
 
   const [isKnowledgeShelfExpanded, setIsKnowledgeShelfExpanded] = useState<boolean>(true);
   const [showAddKnowledgeModal, setShowAddKnowledgeModal] = useState<boolean>(false);
@@ -580,56 +562,22 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
     }
   }, [activeContextIds]);
 
-  // When contextSnippets changes: automatically select and link newly added snippets!
+  // When contextSnippets changes: validate that currently selected snippets are still valid (do not auto-select)
   useEffect(() => {
     if (contextSnippets && contextSnippets.length > 0) {
       const currentIds = contextSnippets.map(s => s.id);
-      const newIds = currentIds.filter(id => !prevSnippetIdsRef.current.has(id));
       prevSnippetIdsRef.current = new Set(currentIds);
 
-      // If new snippets were added, automatically select only the newest one (radio behavior)!
-      if (newIds.length > 0) {
-        const newlyAddedId = newIds[0];
-        const updatedIds: string[] = [newlyAddedId];
-        setSelectedKnowledgeIds(updatedIds);
-        try {
-          localStorage.setItem('lahja_selected_knowledge_ids', JSON.stringify(updatedIds));
-        } catch (e) {}
-
-        queueMicrotask(() => {
-          if (onUpdateConfig) {
-            onUpdateConfig({
-              activeContextIds: updatedIds,
-              activeContextId: newlyAddedId
-            });
-          } else if (onSelectContext) {
-            onSelectContext(newlyAddedId);
-          }
-
-          // Ensure only this newly added snippet is marked linked: true in state
-          if (setContextSnippets) {
-            setContextSnippets(prev => prev.map(s => ({ ...s, linked: s.id === newlyAddedId })));
-          }
-        });
-
-        if (user) {
-          for (const s of contextSnippets) {
-            try {
-              updateDoc(doc(db, 'snippets', s.id), { linked: s.id === newlyAddedId });
-            } catch (e) {}
-          }
-        }
-      } else {
-        setSelectedKnowledgeIds(prev => {
-          if (prev.length === 0) return prev;
-          const stillValid = prev.filter(id => currentIds.includes(id));
-          return stillValid;
-        });
-      }
+      setSelectedKnowledgeIds(prev => {
+        if (prev.length === 0) return prev;
+        const stillValid = prev.filter(id => currentIds.includes(id));
+        return stillValid;
+      });
     } else {
       prevSnippetIdsRef.current.clear();
+      setSelectedKnowledgeIds([]);
     }
-  }, [contextSnippets, onUpdateConfig, onSelectContext, setContextSnippets, user]);
+  }, [contextSnippets]);
 
   // Active knowledge snippets linked directly to live Gemini model (multi-knowledge)
   const allAvailableSnippets = useMemo(() => {

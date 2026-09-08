@@ -74,7 +74,7 @@ export const PERMANENT_FINANCIAL_CLAIM_SNIPPET: ContextSnippet = {
   id: PERMANENT_FINANCIAL_CLAIM_ID,
   title: 'مطالبة مالية رسمية - نموذج معتمد (مستحقات خدمات تقنية واستشارية)',
   type: 'markdown',
-  linked: true,
+  linked: false,
   isPermanent: true,
   category: 'financial_claim',
   content: `# 📑 نموذج مطالبة مالية رسمية (Official Financial Claim Statement)
