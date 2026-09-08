@@ -11,6 +11,7 @@ import Toast, { ToastType } from './components/Toast';
 import { WalkthroughTour } from './components/WalkthroughTour';
 import { Conversation, Message, AppConfig, Attachment, AppMode, User, ContextSnippet } from './types';
 import { TRANSLATIONS } from './constants';
+import { ensureFinancialClaimSnippet, PERMANENT_FINANCIAL_CLAIM_SNIPPET, PERMANENT_FINANCIAL_CLAIM_ID } from './constants/financialClaim';
 import { generateResponseStream, generateAudio } from './services/geminiService';
 import { audioService } from './services/audioService';
 import { auth, db, onAuthStateChanged, onSnapshot, collection, query, where, orderBy, addDoc, serverTimestamp, setDoc, doc, deleteDoc, updateDoc, limit, handleFirestoreError, OperationType } from './firebase';
@@ -51,7 +52,7 @@ const App: React.FC = () => {
     try {
       const saved = localStorage.getItem('lahja_config');
       const parsed = saved ? JSON.parse(saved) : null;
-      const initialVoice = (parsed && parsed.voice && parsed.voice !== 'Kore') ? parsed.voice : 'Puck';
+      const initialVoice = (parsed && parsed.voice && ['Kore', 'Puck'].includes(parsed.voice)) ? parsed.voice : 'Puck';
       const baseConfig = parsed ? {
         ...parsed,
         voice: initialVoice,
@@ -66,7 +67,7 @@ const App: React.FC = () => {
         language: 'ar',
         contextScope: 'all'
       };
-      if (parsed && (!parsed.voice || parsed.voice === 'Kore')) {
+      if (parsed && (!parsed.voice || !['Kore', 'Puck'].includes(parsed.voice))) {
         try {
           localStorage.setItem('lahja_config', JSON.stringify({ ...parsed, voice: 'Puck' }));
         } catch (e) {}
@@ -190,9 +191,18 @@ const App: React.FC = () => {
   const [contextSnippets, setContextSnippets] = useState<ContextSnippet[]>(() => {
     try {
       const saved = localStorage.getItem('lahja_context_snippets');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const ensured = ensureFinancialClaimSnippet(parsed);
+        localStorage.setItem('lahja_context_snippets', JSON.stringify(ensured));
+        return ensured;
+      }
     } catch(e) {}
-    return [];
+    const initial = ensureFinancialClaimSnippet([]);
+    try {
+      localStorage.setItem('lahja_context_snippets', JSON.stringify(initial));
+    } catch(e) {}
+    return initial;
   });
   const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [guestSecondsLeft, setGuestSecondsLeft] = useState<number | null>(null);
@@ -643,16 +653,19 @@ const App: React.FC = () => {
     if (!user) {
       const loadLocal = () => {
         const saved = localStorage.getItem('lahja_context_snippets');
+        let parsed: ContextSnippet[] = [];
         if (saved) {
           try {
-            setContextSnippets(JSON.parse(saved));
+            parsed = JSON.parse(saved);
           } catch (e) {
             console.error("Failed to parse local snippets:", e);
-            setContextSnippets([]);
           }
-        } else {
-          setContextSnippets([]);
         }
+        const ensured = ensureFinancialClaimSnippet(parsed);
+        setContextSnippets(ensured);
+        try {
+          localStorage.setItem('lahja_context_snippets', JSON.stringify(ensured));
+        } catch (e) {}
       };
       loadLocal();
       
@@ -682,6 +695,10 @@ const App: React.FC = () => {
                 await addDoc(collection(db, 'snippets'), {
                   title: snippet.title,
                   content: snippet.content,
+                  type: snippet.type || 'text',
+                  linked: snippet.linked ?? true,
+                  category: snippet.category || null,
+                  isPermanent: !!snippet.isPermanent,
                   userId: user.id,
                   createdAt: serverTimestamp(),
                   migratedFromLocal: true
@@ -699,12 +716,33 @@ const App: React.FC = () => {
     };
     migrateLocalSnippets();
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribe = onSnapshot(q, async (snapshot) => {
       const snippets = snapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
       })) as any[];
-      setContextSnippets(snippets);
+      
+      const ensured = ensureFinancialClaimSnippet(snippets);
+      setContextSnippets(ensured);
+
+      // If user has no financial claim stored in Firestore, auto-seed it permanently
+      const hasClaimInFirestore = snippets.some(s => s.id === PERMANENT_FINANCIAL_CLAIM_ID || (s.title && s.title.includes('مطالبة مالية')));
+      if (!hasClaimInFirestore && user) {
+        try {
+          await addDoc(collection(db, 'snippets'), {
+            title: PERMANENT_FINANCIAL_CLAIM_SNIPPET.title,
+            content: PERMANENT_FINANCIAL_CLAIM_SNIPPET.content,
+            type: PERMANENT_FINANCIAL_CLAIM_SNIPPET.type,
+            linked: true,
+            isPermanent: true,
+            category: 'financial_claim',
+            userId: user.id,
+            createdAt: serverTimestamp()
+          });
+        } catch (err) {
+          console.error("Failed to seed permanent financial claim to Firestore:", err);
+        }
+      }
     }, (error) => {
       handleFirestoreError(error, OperationType.GET, 'snippets');
     });
@@ -1239,6 +1277,8 @@ const App: React.FC = () => {
         onClose={() => setIsSidebarOpen(false)}
         language={config.language}
         onSwitchLanguage={(lang) => handleUpdateConfig({ language: lang })}
+        theme={config.theme}
+        onToggleTheme={() => handleUpdateConfig({ theme: config.theme === 'dark' ? 'light' : 'dark' })}
         onStartTour={() => setIsTourOpen(true)}
       />
 
@@ -1275,6 +1315,14 @@ const App: React.FC = () => {
                 </span>
               </div>
             )}
+            <button 
+              id="btn-theme-toggle"
+              onClick={() => handleUpdateConfig({ theme: config.theme === 'dark' ? 'light' : 'dark' })} 
+              title={config.theme === 'dark' ? (isRtl ? 'التبديل إلى الوضع النهاري' : 'Switch to Light Mode') : (isRtl ? 'التبديل إلى الوضع الليلي' : 'Switch to Dark Mode')}
+              className="w-11 h-11 flex items-center justify-center text-zinc-500 dark:text-zinc-400 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-emerald-500 transition-all"
+            >
+              <i className={`fas ${config.theme === 'dark' ? 'fa-sun text-amber-400' : 'fa-moon text-indigo-500'} text-xl`}></i>
+            </button>
             <button 
               id="btn-settings"
               onClick={() => setIsSettingsOpen(true)} 

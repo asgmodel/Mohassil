@@ -4,7 +4,9 @@ import SwaggerUI from 'swagger-ui-react';
 import { AppConfig, User, ContextSnippet } from '../types';
 import { swaggerSpec } from '../services/swaggerSpec';
 import { TRANSLATIONS } from '../constants';
+import { FINANCIAL_CLAIM_BLANK_TEMPLATE, PERMANENT_FINANCIAL_CLAIM_SNIPPET, PERMANENT_FINANCIAL_CLAIM_ID } from '../constants/financialClaim';
 import { db, collection, addDoc, deleteDoc, doc, serverTimestamp, auth, signInWithPopup, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import KnowledgeTemplatesModal, { TemplateType } from './KnowledgeTemplatesModal';
 
 interface DeveloperConsoleProps {
   config: AppConfig;
@@ -124,6 +126,62 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
   const [reScrapingIds, setReScrapingIds] = useState<string[]>([]);
   const [snippetError, setSnippetError] = useState<{ message: string; field?: 'title' | 'content' | 'url' | 'all' } | null>(null);
   const [snippetSuccess, setSnippetSuccess] = useState<string | null>(null);
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
+  const [selectedTemplateType, setSelectedTemplateType] = useState<TemplateType>('claim');
+  const [contextSubTab, setContextSubTab] = useState<'text' | TemplateType>('text');
+
+  const handleSaveTemplateAsKnowledge = async ({ title, content, category }: { title: string; content: string; category: string }) => {
+    if (user) {
+      try {
+        const docRef = await addDoc(collection(db, 'snippets'), {
+          title,
+          content,
+          type: 'markdown',
+          linked: true,
+          category,
+          userId: user.id,
+          createdAt: serverTimestamp()
+        });
+        const updatedActiveIds = Array.from(new Set([docRef.id, ...(config.activeContextIds || [])]));
+        if (onSelectContext) onSelectContext(docRef.id);
+        if (onUpdateConfig) onUpdateConfig({ activeContextId: docRef.id, activeContextIds: updatedActiveIds });
+        try {
+          localStorage.setItem('lahja_selected_knowledge_ids', JSON.stringify(updatedActiveIds));
+        } catch (e) {}
+        setSnippetSuccess(isRtl ? 'تم حفظ وإضافة نموذج المعرفة وتفعيله بنجاح!' : 'Knowledge template saved and activated successfully!');
+        setTimeout(() => setSnippetSuccess(null), 4000);
+      } catch (e) {
+        handleFirestoreError(e, OperationType.CREATE, 'snippets');
+      }
+    } else {
+      const newSnippet: ContextSnippet = {
+        id: Date.now().toString(),
+        title,
+        content,
+        type: 'markdown',
+        linked: true,
+        category
+      };
+      const updatedActiveIds = Array.from(new Set([newSnippet.id, ...(config.activeContextIds || [])]));
+      setContextSnippets(prev => [newSnippet, ...prev]);
+      if (onSelectContext) onSelectContext(newSnippet.id);
+      if (onUpdateConfig) onUpdateConfig({ activeContextId: newSnippet.id, activeContextIds: updatedActiveIds });
+      try {
+        localStorage.setItem('lahja_selected_knowledge_ids', JSON.stringify(updatedActiveIds));
+      } catch (e) {}
+      setSnippetSuccess(isRtl ? 'تم حفظ وإضافة نموذج المعرفة وتفعيله بنجاح!' : 'Knowledge template saved and activated successfully!');
+      setTimeout(() => setSnippetSuccess(null), 4000);
+    }
+  };
+
+  const handleInsertTemplateToEditor = (title: string, content: string) => {
+    setNewSnippetType('text');
+    setNewSnippetTitle(title);
+    setNewSnippetContent(content);
+    setNewSnippetLinked(true);
+    setSnippetSuccess(isRtl ? 'تم إدراج بيانات النموذج في المحرر بنجاح!' : 'Template data inserted into editor successfully!');
+    setTimeout(() => setSnippetSuccess(null), 4000);
+  };
 
   useEffect(() => {
     // Load or generate a mock key for the user
@@ -316,6 +374,58 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
     } else {
       setContextSnippets(prev => prev.map(s => s.id === id ? { ...s, linked: newLinked } : s));
     }
+  };
+
+  const handleInsertFinancialClaimTemplate = () => {
+    setNewSnippetType('text');
+    setNewSnippetTitle(isRtl ? 'مطالبة مالية رسمية - [اسم المشروع أو العميل]' : 'Financial Claim - [Client/Project]');
+    setNewSnippetContent(FINANCIAL_CLAIM_BLANK_TEMPLATE);
+    setNewSnippetLinked(true);
+    setSnippetError(null);
+    setSnippetSuccess(isRtl ? 'تم إدراج هيكل المطالبة المالية بنجاح! يمكنك الآن تعديل البنود والأرقام وحفظها.' : 'Financial claim template inserted successfully! You can now edit and save it.');
+    setTimeout(() => setSnippetSuccess(null), 4000);
+  };
+
+  const handleInsertFinancialClaimExample = async () => {
+    const existing = contextSnippets.find(s => s.id === PERMANENT_FINANCIAL_CLAIM_ID || (s.title && s.title.includes('مطالبة مالية')));
+    if (existing) {
+      if (!existing.linked) {
+        await toggleSnippetLinked(existing.id, false);
+      }
+      if (onSelectContext) onSelectContext(existing.id);
+      if (onUpdateConfig) onUpdateConfig({ activeContextId: existing.id });
+      setSnippetSuccess(isRtl ? 'تم تفعيل مثال المطالبة المالية المعتمد في جزء المعرفة والمكالمة!' : 'Financial claim example activated in knowledge and call!');
+      setTimeout(() => setSnippetSuccess(null), 4000);
+      return;
+    }
+
+    if (user) {
+      try {
+        const docRef = await addDoc(collection(db, 'snippets'), {
+          title: PERMANENT_FINANCIAL_CLAIM_SNIPPET.title,
+          content: PERMANENT_FINANCIAL_CLAIM_SNIPPET.content,
+          type: PERMANENT_FINANCIAL_CLAIM_SNIPPET.type,
+          linked: true,
+          isPermanent: true,
+          category: 'financial_claim',
+          userId: user.id,
+          createdAt: serverTimestamp()
+        });
+        if (onSelectContext) onSelectContext(docRef.id);
+        if (onUpdateConfig) onUpdateConfig({ activeContextId: docRef.id });
+      } catch (e) {
+        console.error(e);
+      }
+    } else {
+      setContextSnippets(prev => [PERMANENT_FINANCIAL_CLAIM_SNIPPET, ...prev]);
+      try {
+        localStorage.setItem('lahja_context_snippets', JSON.stringify([PERMANENT_FINANCIAL_CLAIM_SNIPPET, ...contextSnippets]));
+      } catch (e) {}
+      if (onSelectContext) onSelectContext(PERMANENT_FINANCIAL_CLAIM_ID);
+      if (onUpdateConfig) onUpdateConfig({ activeContextId: PERMANENT_FINANCIAL_CLAIM_ID });
+    }
+    setSnippetSuccess(isRtl ? 'تم تخزين وتفعيل مثال المطالبة المالية المعتمد في جزء المعرفة بنجاح!' : 'Permanent financial claim saved and activated!');
+    setTimeout(() => setSnippetSuccess(null), 4000);
   };
 
   const reScrapeSnippet = async (snippet: ContextSnippet) => {
@@ -721,22 +831,16 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
     <div className={`flex flex-col h-full bg-gray-50 dark:bg-zinc-900 overflow-hidden ${isRtl ? 'rtl' : 'ltr'}`}>
       {/* Header */}
       <header className="bg-white dark:bg-zinc-800 border-b border-gray-100 dark:border-gray-700 px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-emerald-500 rounded-xl flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 shrink-0">
-            <i className="fas fa-code text-xl"></i>
-          </div>
-          <div>
-            <h1 className="text-lg sm:text-xl font-black tracking-tight">{isRtl ? 'لوحة المطورين' : 'Developer Console'}</h1>
-            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Mohassil API v1.0</p>
-          </div>
+        <div>
+          <h1 className="text-lg sm:text-xl font-black tracking-tight">{isRtl ? 'لوحة المطورين' : 'Developer Console'}</h1>
+          <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Mohassil API v1.0</p>
         </div>
         
         <div className="flex bg-gray-100 dark:bg-zinc-900 p-1 rounded-xl w-full sm:w-auto overflow-x-auto no-scrollbar gap-1">
           <button 
             onClick={() => setActiveTab('context')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${activeTab === 'context' ? 'bg-white dark:bg-zinc-800 shadow-sm text-emerald-500 font-extrabold' : 'text-gray-500 hover:text-gray-700'}`}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'context' ? 'bg-white dark:bg-zinc-800 shadow-sm text-emerald-500 font-extrabold' : 'text-gray-500 hover:text-gray-700'}`}
           >
-            <i className="fa-solid fa-brain text-xs"></i>
             {isRtl ? 'مستودع المعرفة' : 'Knowledge Hub'}
           </button>
         </div>
@@ -747,19 +851,164 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
           {/* Context Tab */}
         {activeTab === 'context' && (
           <div className="space-y-6 animate-fadeIn font-sans">
-            <div className="bg-white dark:bg-zinc-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm">
-              <h3 className="text-lg font-bold mb-4">{isRtl ? 'إضافة بيانات سياق جديدة' : 'Add New Context Data'}</h3>
-              
-              {/* Type Selector */}
-              <div className="flex bg-gray-100 dark:bg-zinc-900 p-1 rounded-xl mb-4 w-fit">
+            {/* Form Templates Banner & Launcher Grid */}
+            <div className="bg-gradient-to-br from-emerald-500/10 via-zinc-900/5 to-emerald-500/5 dark:from-emerald-950/40 dark:via-zinc-900/80 dark:to-zinc-900 p-5 sm:p-6 rounded-2xl border border-emerald-500/30 shadow-sm relative overflow-hidden">
+              <div className="mb-4">
+                <h3 className="text-base sm:text-lg font-black text-zinc-900 dark:text-white">
+                  <span>{isRtl ? 'قوالب ونماذج إدخال البيانات المعتمدة' : 'Approved Input Formats'}</span>
+                </h3>
+              </div>
+
+              {/* Quick Template Launchers Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 pt-2 border-t border-zinc-200/60 dark:border-zinc-800">
                 <button
                   type="button"
-                  onClick={() => setNewSnippetType('text')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-2 ${newSnippetType === 'text' ? 'bg-white dark:bg-zinc-800 shadow-sm text-emerald-500' : 'text-gray-500 hover:text-gray-700'}`}
+                  onClick={() => setContextSubTab('text')}
+                  className={`p-3 rounded-xl border transition-all text-right flex flex-col gap-1 group ${
+                    contextSubTab === 'text'
+                      ? 'bg-emerald-500/10 dark:bg-emerald-500/20 border-emerald-500 text-emerald-600 dark:text-emerald-400 font-bold shadow-xs ring-1 ring-emerald-500/30'
+                      : 'bg-white dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700/80 hover:border-emerald-500/50 dark:hover:border-emerald-500/50 hover:shadow-md'
+                  }`}
                 >
-                  <i className="fa-solid fa-file-lines text-xs"></i>
-                  {isRtl ? 'نصي' : 'Text'}
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">{isRtl ? 'نصي' : 'Text'}</span>
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400">{isRtl ? 'إدخال نص حر أو روابط' : 'Free text & web links'}</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setContextSubTab('claim')}
+                  className={`p-3 rounded-xl border transition-all text-right flex flex-col gap-1 group ${
+                    contextSubTab === 'claim'
+                      ? 'bg-emerald-500/10 dark:bg-emerald-500/20 border-emerald-500 text-emerald-600 dark:text-emerald-400 font-bold shadow-xs ring-1 ring-emerald-500/30'
+                      : 'bg-white dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700/80 hover:border-emerald-500/50 dark:hover:border-emerald-500/50 hover:shadow-md'
+                  }`}
+                >
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">{isRtl ? 'مطالبة مالية ومديونية' : 'Financial Claim'}</span>
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400">{isRtl ? 'هوية، مبلغ، متبقي، مهلة' : 'ID, total, remaining, due date'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setContextSubTab('warning')}
+                  className={`p-3 rounded-xl border transition-all text-right flex flex-col gap-1 group ${
+                    contextSubTab === 'warning'
+                      ? 'bg-amber-500/10 dark:bg-amber-500/20 border-amber-500 text-amber-600 dark:text-amber-400 font-bold shadow-xs ring-1 ring-amber-500/30'
+                      : 'bg-white dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700/80 hover:border-amber-500/50 dark:hover:border-amber-500/50 hover:shadow-md'
+                  }`}
+                >
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">{isRtl ? 'إنذار سداد ومهلة' : 'Payment Warning'}</span>
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400">{isRtl ? 'رقم قضية، مهلة نهائية، محكمة' : 'Case No, final deadline, court'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setContextSubTab('installments')}
+                  className={`p-3 rounded-xl border transition-all text-right flex flex-col gap-1 group ${
+                    contextSubTab === 'installments'
+                      ? 'bg-blue-500/10 dark:bg-blue-500/20 border-blue-500 text-blue-600 dark:text-blue-400 font-bold shadow-xs ring-1 ring-blue-500/30'
+                      : 'bg-white dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700/80 hover:border-blue-500/50 dark:hover:border-blue-500/50 hover:shadow-md'
+                  }`}
+                >
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">{isRtl ? 'جدولة مديونية وأقساط' : 'Installments Plan'}</span>
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400">{isRtl ? 'دفعة، أقساط، قسط شهري' : 'Downpayment, monthly amount'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setContextSubTab('settlement')}
+                  className={`p-3 rounded-xl border transition-all text-right flex flex-col gap-1 group ${
+                    contextSubTab === 'settlement'
+                      ? 'bg-indigo-500/10 dark:bg-indigo-500/20 border-indigo-500 text-indigo-600 dark:text-indigo-400 font-bold shadow-xs ring-1 ring-indigo-500/30'
+                      : 'bg-white dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700/80 hover:border-indigo-500/50 dark:hover:border-indigo-500/50 hover:shadow-md'
+                  }`}
+                >
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">{isRtl ? 'تسوية وخصم مالي' : 'Settlement'}</span>
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400">{isRtl ? 'خصم %، صافي تسوية، صلاحية' : 'Discount %, net settlement'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setContextSubTab('promissory')}
+                  className={`p-3 rounded-xl border transition-all text-right flex flex-col gap-1 group ${
+                    contextSubTab === 'promissory'
+                      ? 'bg-purple-500/10 dark:bg-purple-500/20 border-purple-500 text-purple-600 dark:text-purple-400 font-bold shadow-xs ring-1 ring-purple-500/30'
+                      : 'bg-white dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700/80 hover:border-purple-500/50 dark:hover:border-purple-500/50 hover:shadow-md'
+                  }`}
+                >
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">{isRtl ? 'إقرار دين وسند لأمر' : 'Promissory Note'}</span>
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400">{isRtl ? 'تفقيط، سند نافذ، استحقاق' : 'Amount in words, Nafez ID'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setContextSubTab('guarantor')}
+                  className={`p-3 rounded-xl border transition-all text-right flex flex-col gap-1 group ${
+                    contextSubTab === 'guarantor'
+                      ? 'bg-rose-500/10 dark:bg-rose-500/20 border-rose-500 text-rose-600 dark:text-rose-400 font-bold shadow-xs ring-1 ring-rose-500/30'
+                      : 'bg-white dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700/80 hover:border-rose-500/50 dark:hover:border-rose-500/50 hover:shadow-md'
+                  }`}
+                >
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">{isRtl ? 'كفالة حضورية وغرم' : 'Guarantor'}</span>
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400">{isRtl ? 'هوية الكفيل، أصيل الدين' : 'Guarantor ID, primary debtor'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setContextSubTab('waiver')}
+                  className={`p-3 rounded-xl border transition-all text-right flex flex-col gap-1 group ${
+                    contextSubTab === 'waiver'
+                      ? 'bg-teal-500/10 dark:bg-teal-500/20 border-teal-500 text-teal-600 dark:text-teal-400 font-bold shadow-xs ring-1 ring-teal-500/30'
+                      : 'bg-white dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700/80 hover:border-teal-500/50 dark:hover:border-teal-500/50 hover:shadow-md'
+                  }`}
+                >
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">{isRtl ? 'إبراء ذمة وتنازل' : 'Waiver & Release'}</span>
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400">{isRtl ? 'مبلغ مسدد، معفى، إغلاق' : 'Paid amount, waived amount'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setContextSubTab('call_log')}
+                  className={`p-3 rounded-xl border transition-all text-right flex flex-col gap-1 group ${
+                    contextSubTab === 'call_log'
+                      ? 'bg-cyan-500/10 dark:bg-cyan-500/20 border-cyan-500 text-cyan-600 dark:text-cyan-400 font-bold shadow-xs ring-1 ring-cyan-500/30'
+                      : 'bg-white dark:bg-zinc-800/90 border-zinc-200 dark:border-zinc-700/80 hover:border-cyan-500/50 dark:hover:border-cyan-500/50 hover:shadow-md'
+                  }`}
+                >
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">{isRtl ? 'سجل وتوجيهات مكالمة' : 'Call Script Log'}</span>
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400">{isRtl ? 'أيام تأخير، سيناريو ذكي' : 'Overdue days, agent script'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Inline Template Form when a template button is selected */}
+            {contextSubTab !== 'text' && (
+              <KnowledgeTemplatesModal
+                inline={true}
+                isOpen={true}
+                onClose={() => setContextSubTab('text')}
+                language={config.language || 'ar'}
+                initialTemplate={contextSubTab as TemplateType}
+                onSaveAsKnowledge={handleSaveTemplateAsKnowledge}
+                onInsertIntoEditor={handleInsertTemplateToEditor}
+              />
+            )}
+
+            {/* SubTab: Free Text & Links Entry */}
+            {contextSubTab === 'text' && (
+              <div className="bg-white dark:bg-zinc-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm">
+                <h3 className="text-lg font-bold mb-4">{isRtl ? 'إضافة بيانات سياق حرة أو روابط' : 'Add Free Text or Web Links'}</h3>
+              
+              {/* Type Selector */}
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div className="flex bg-gray-100 dark:bg-zinc-900 p-1 rounded-xl w-fit">
+                  <button
+                    type="button"
+                    onClick={() => setNewSnippetType('text')}
+                    className={`px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${newSnippetType === 'text' ? 'bg-white dark:bg-zinc-800 shadow-sm text-emerald-500' : 'text-gray-500 hover:text-gray-700'}`}
+                  >
+                    {isRtl ? 'نصي' : 'Text'}
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-4">
@@ -830,10 +1079,7 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                     role="alert"
                     className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 flex items-center justify-between gap-3 text-xs font-bold animate-in fade-in slide-in-from-top-1 duration-200 shadow-sm"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <i className="fa-solid fa-circle-exclamation text-rose-500 text-sm shrink-0"></i>
-                      <span>{snippetError.message}</span>
-                    </div>
+                    <span>{snippetError.message}</span>
                     <button 
                       type="button" 
                       onClick={() => setSnippetError(null)}
@@ -849,10 +1095,7 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                     role="status"
                     className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-3 text-xs font-bold animate-in fade-in slide-in-from-top-1 duration-200 shadow-sm"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <i className="fa-solid fa-circle-check text-emerald-500 text-sm shrink-0"></i>
-                      <span>{snippetSuccess}</span>
-                    </div>
+                    <span>{snippetSuccess}</span>
                     <button 
                       type="button" 
                       onClick={() => setSnippetSuccess(null)}
@@ -883,11 +1126,7 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                     disabled={isFetchingUrl}
                     className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm active:scale-[0.99]"
                   >
-                    {isFetchingUrl ? (
-                      <i className="fa-solid fa-spinner fa-spin"></i>
-                    ) : (
-                      <i className="fa-solid fa-plus"></i>
-                    )}
+                    {isFetchingUrl && <i className="fa-solid fa-spinner fa-spin"></i>}
                     {isFetchingUrl 
                       ? (isRtl ? 'جاري سحب محتوى الموقع وترتيبه...' : 'Scraping and organizing site...')
                       : (newSnippetType === 'url' ? (isRtl ? 'سحب وإضافة الموقع' : 'Scrape & Add Site') : (isRtl ? 'حفظ في مكتبة المعرفة' : 'Save to Knowledge Library'))}
@@ -908,54 +1147,31 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                         disabled={isUploading}
                         className="bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-750 text-zinc-700 dark:text-zinc-300 px-6 py-3 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2"
                       >
-                        <i className={`fa-solid ${isUploading ? 'fa-spinner fa-spin' : 'fa-file-upload'}`}></i>
+                        {isUploading && <i className="fa-solid fa-spinner fa-spin"></i>}
                         {isRtl ? 'رفع ملف' : 'Upload File'}
                       </button>
                     </>
                   )}
                 </div>
-
-                {!user && (
-                  <div className="mt-4 p-4 bg-blue-50 dark:bg-blue-500/10 border border-blue-100 dark:border-blue-500/20 rounded-xl flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <i className="fa-solid fa-circle-info text-blue-500"></i>
-                      <p className="text-xs text-blue-700 dark:text-blue-300">
-                        {isRtl 
-                          ? 'سجل دخولك لحفظ بيانات المعرفة بشكل دائم في قاعدة البيانات.' 
-                          : 'Login to save knowledge data permanently in the database.'}
-                      </p>
-                    </div>
-                    <button 
-                      onClick={handleLogin}
-                      className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-[10px] font-bold transition-all"
-                    >
-                      {isRtl ? 'تسجيل الدخول' : 'Login'}
-                    </button>
-                  </div>
-                )}
               </div>
             </div>
+            )}
 
             {/* Dedicated Smart Link Imported Banner */}
             {contextSnippets.some(s => s.importedFromUrl) && (
               <div className="bg-gradient-to-r from-purple-500/10 via-emerald-500/5 to-transparent p-5 rounded-2xl border border-purple-500/15 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 animate-fadeIn">
-                <div className="flex gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-purple-500/15 flex items-center justify-center text-purple-600 dark:text-purple-400 shrink-0 shadow-sm border border-purple-500/10">
-                    <i className="fa-solid fa-cloud-arrow-down text-lg animate-bounce"></i>
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-black text-purple-950 dark:text-purple-300">
-                      {isRtl ? 'نشط: تم تهيئة مصادر المعرفة المجلوبة تلقائياً' : 'Active: Auto-Imported Context Active'}
-                    </h4>
-                    <p className="text-xs text-purple-700/80 dark:text-purple-400/80 mt-1 leading-relaxed max-w-2xl">
-                      {isRtl 
-                        ? 'لقد تم الكشف عن معلمات سياق المعرفة النشطة في رابط المشاركة الذكي. تم جلب محتوى المواقع والنصوص وحقنها تلقائياً لتزويد الوكيل الصوتي بأحدث المعلومات والبيانات.'
-                        : 'Active knowledge context parameters detected in the shared smart link. Website contents and custom texts have been crawled, parsed, and injected automatically.'}
-                    </p>
-                  </div>
+                <div>
+                  <h4 className="text-sm font-black text-purple-950 dark:text-purple-300">
+                    {isRtl ? 'نشط: تم تهيئة مصادر المعرفة المجلوبة تلقائياً' : 'Active: Auto-Imported Context Active'}
+                  </h4>
+                  <p className="text-xs text-purple-700/80 dark:text-purple-400/80 mt-1 leading-relaxed max-w-2xl">
+                    {isRtl 
+                      ? 'لقد تم الكشف عن معلمات سياق المعرفة النشطة في رابط المشاركة الذكي. تم جلب محتوى المواقع والنصوص وحقنها تلقائياً لتزويد الوكيل الصوتي بأحدث المعلومات والبيانات.'
+                      : 'Active knowledge context parameters detected in the shared smart link. Website contents and custom texts have been crawled, parsed, and injected automatically.'}
+                  </p>
                 </div>
                 <div className="flex gap-2 shrink-0">
-                  <span className="bg-purple-500/10 text-purple-600 dark:text-purple-400 font-mono text-[11px] font-extrabold px-3 py-1.5 rounded-lg border border-purple-500/10 animate-pulse">
+                  <span className="bg-purple-500/10 text-purple-600 dark:text-purple-400 font-mono text-[11px] font-extrabold px-3 py-1.5 rounded-lg border border-purple-500/10">
                     {contextSnippets.filter(s => s.importedFromUrl).length} {isRtl ? 'مصادر نشطة' : 'Active Sources'}
                   </span>
                 </div>
@@ -982,7 +1198,6 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
               </div>
 
               <div className="text-[11px] text-gray-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                <i className="fa-solid fa-layer-group text-emerald-500"></i>
                 {isRtl ? `عرض: ${
                   [...contextSnippets]
                     .filter(snippet => {
@@ -1028,28 +1243,31 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5 mb-2">
                             {snippet.type === 'url' ? (
-                              <span className="bg-blue-500/10 text-blue-500 text-[10px] px-2 py-0.5 rounded-md font-bold flex items-center gap-1">
-                                <i className="fa-solid fa-globe text-[9px]"></i>
+                              <span className="bg-blue-500/10 text-blue-500 text-[10px] px-2 py-0.5 rounded-md font-bold">
                                 {isRtl ? 'موقع ويب' : 'Website'}
                               </span>
                             ) : (
-                              <span className="bg-emerald-500/10 text-emerald-500 text-[10px] px-2 py-0.5 rounded-md font-bold flex items-center gap-1">
-                                <i className="fa-solid fa-file-lines text-[9px]"></i>
+                              <span className="bg-emerald-500/10 text-emerald-500 text-[10px] px-2 py-0.5 rounded-md font-bold">
                                 {isRtl ? 'ملف/نص' : 'Document'}
                               </span>
                             )}
                             
                             {/* Call connection state badge */}
-                            <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold flex items-center gap-1 ${snippet.linked ? 'bg-indigo-500/10 text-indigo-500 animate-pulse' : 'bg-gray-100 dark:bg-zinc-700 text-gray-400 dark:text-zinc-500'}`}>
-                              <i className="fa-solid fa-phone text-[9px]"></i>
+                            <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${snippet.linked ? 'bg-indigo-500/10 text-indigo-500' : 'bg-gray-100 dark:bg-zinc-700 text-gray-400 dark:text-zinc-500'}`}>
                               {snippet.linked ? (isRtl ? 'مرتبط بالمكالمة' : 'Linked to Call') : (isRtl ? 'غير مرتبط' : 'Not Linked')}
                             </span>
 
                             {/* Smart Link Badge */}
                             {snippet.importedFromUrl && (
-                              <span className="bg-purple-500/10 text-purple-600 dark:text-purple-400 text-[10px] px-2 py-0.5 rounded-md font-extrabold flex items-center gap-1 border border-purple-500/15 animate-fadeIn">
-                                <i className="fa-solid fa-share-nodes text-[9px]"></i>
+                              <span className="bg-purple-500/10 text-purple-600 dark:text-purple-400 text-[10px] px-2 py-0.5 rounded-md font-extrabold border border-purple-500/15">
                                 {isRtl ? 'رابط ذكي' : 'Smart Link'}
+                              </span>
+                            )}
+
+                            {/* Financial Claim Badge */}
+                            {(snippet.category === 'financial_claim' || snippet.id === PERMANENT_FINANCIAL_CLAIM_ID || (snippet.title && snippet.title.includes('مطالبة مالية'))) && (
+                              <span className="bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] px-2 py-0.5 rounded-md font-extrabold border border-amber-500/20">
+                                {isRtl ? 'قالب مطالبة مالية' : 'Financial Claim'}
                               </span>
                             )}
                           </div>
@@ -1075,6 +1293,7 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                         <button 
                           onClick={() => deleteSnippet(snippet.id)}
                           className="w-8 h-8 flex items-center justify-center text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-all"
+                          title={isRtl ? 'حذف' : 'Delete'}
                         >
                           <i className="fa-solid fa-trash-can text-xs"></i>
                         </button>
@@ -1087,7 +1306,6 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                       onClick={() => setViewingSnippet(snippet)}
                       className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline flex items-center gap-1 mb-4 transition-all"
                     >
-                      <i className="fa-solid fa-eye text-[11px]"></i>
                       {isRtl ? 'عرض كامل المحتوى المجلوب' : 'View full fetched content'}
                     </button>
                   </div>
@@ -1107,31 +1325,32 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => applySnippet(snippet.content)}
-                        className="hidden"
-                        title={isRtl ? 'تطبيق في المختبر' : 'Apply to Playground'}
-                      >
-                        <i className="fa-solid fa-bolt"></i>
-                        {isRtl ? 'المختبر' : 'Playground'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyToInterface(snippet.id)}
-                        className="hidden"
-                        title={isRtl ? 'تطبيق في الواجهة الرئيسية' : 'Apply to Main Interface'}
-                      >
-                        <i className="fa-solid fa-display"></i>
-                        {isRtl ? 'الواجهة' : 'Interface'}
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => copyToClipboard(snippet.content, snippet.id)}
-                        className="w-full py-2 bg-gray-100 dark:bg-zinc-900 hover:bg-gray-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-400 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2"
+                        className="flex-1 py-2 bg-gray-100 dark:bg-zinc-900 hover:bg-gray-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-400 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
                         title={isRtl ? 'نسخ المحتوى' : 'Copy content'}
                       >
-                        <i className={`fa-solid ${copiedCode === snippet.id ? 'fa-check text-emerald-500' : 'fa-copy text-xs'}`}></i>
+                        {copiedCode === snippet.id && <i className="fa-solid fa-check text-emerald-500 text-xs"></i>}
                         <span>{copiedCode === snippet.id ? (isRtl ? 'تم النسخ!' : 'Copied!') : (isRtl ? 'نسخ المحتوى' : 'Copy Content')}</span>
                       </button>
+
+                      {(snippet.category === 'financial_claim' || snippet.id === PERMANENT_FINANCIAL_CLAIM_ID || (snippet.title && snippet.title.includes('مطالبة مالية'))) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewSnippetType('text');
+                            setNewSnippetTitle(isRtl ? `مطالبة مالية جديدة - مقتبسة من (${snippet.title.slice(0, 18)})` : `New Claim from ${snippet.title.slice(0, 18)}`);
+                            setNewSnippetContent(snippet.content);
+                            setNewSnippetLinked(true);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            setSnippetSuccess(isRtl ? 'تم تجهيز مسودة جديدة بناءً على هذه المطالبة في نموذج التعديل بالأعلى!' : 'Draft prepared in form above!');
+                            setTimeout(() => setSnippetSuccess(null), 4000);
+                          }}
+                          className="px-3 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 border border-amber-500/20 shrink-0"
+                          title={isRtl ? 'استخدام هذا النموذج لإنشاء مسودة مطالبة جديدة' : 'Use this as draft for new claim'}
+                        >
+                          <span>{isRtl ? 'نسخ كمسودة' : 'Clone Draft'}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1160,6 +1379,12 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                     <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${viewingSnippet.linked ? 'bg-indigo-500/10 text-indigo-500' : 'bg-gray-100 dark:bg-zinc-800 text-gray-400'}`}>
                       {viewingSnippet.linked ? (isRtl ? 'مرتبط بالمكالمة' : 'Linked to Call') : (isRtl ? 'غير مرتبط' : 'Not Linked')}
                     </span>
+                    {(viewingSnippet.category === 'financial_claim' || viewingSnippet.id === PERMANENT_FINANCIAL_CLAIM_ID || (viewingSnippet.title && viewingSnippet.title.includes('مطالبة مالية'))) && (
+                      <span className="bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] px-2 py-0.5 rounded-md font-extrabold border border-amber-500/20 flex items-center gap-1">
+                        <i className="fa-solid fa-file-invoice-dollar text-amber-500 text-[9px]"></i>
+                        {isRtl ? 'قالب مطالبة مالية معتمد' : 'Financial Claim'}
+                      </span>
+                    )}
                   </div>
                   <h3 className="text-lg font-black text-zinc-900 dark:text-white truncate">{viewingSnippet.title}</h3>
                   {viewingSnippet.url && (
@@ -1203,6 +1428,25 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                     <i className={`fa-solid ${copiedCode === viewingSnippet.id ? 'fa-check text-emerald-500' : 'fa-copy'}`}></i>
                     {copiedCode === viewingSnippet.id ? (isRtl ? 'تم النسخ!' : 'Copied!') : (isRtl ? 'نسخ كامل المحتوى' : 'Copy Content')}
                   </button>
+
+                  {(viewingSnippet.category === 'financial_claim' || viewingSnippet.id === PERMANENT_FINANCIAL_CLAIM_ID || (viewingSnippet.title && viewingSnippet.title.includes('مطالبة مالية'))) && (
+                    <button
+                      onClick={() => {
+                        setNewSnippetType('text');
+                        setNewSnippetTitle(isRtl ? `مطالبة مالية جديدة - مقتبسة من (${viewingSnippet.title.slice(0, 18)})` : `New Claim from ${viewingSnippet.title.slice(0, 18)}`);
+                        setNewSnippetContent(viewingSnippet.content);
+                        setNewSnippetLinked(true);
+                        setViewingSnippet(null);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                        setSnippetSuccess(isRtl ? 'تم فتح مسودة جديدة بناءً على هذه المطالبة في النموذج بالأعلى!' : 'Draft opened in form above!');
+                        setTimeout(() => setSnippetSuccess(null), 4000);
+                      }}
+                      className="px-4 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl text-xs font-bold transition-all flex items-center gap-2 border border-amber-500/30"
+                    >
+                      <i className="fa-solid fa-clone text-amber-500"></i>
+                      {isRtl ? 'استخدام كمسودة جديدة' : 'Use as New Draft'}
+                    </button>
+                  )}
 
                   <button
                     onClick={() => {
@@ -1383,8 +1627,8 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                         onChange={(e) => setTestVoice(e.target.value)}
                         className="w-full bg-gray-50 dark:bg-zinc-900 border border-gray-200 dark:border-gray-700 rounded-lg p-3 text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-emerald-500 outline-none transition-all"
                       >
-                        <option value="Kore">{isRtl ? 'كوري (ذكر)' : 'Kore (Male)'}</option>
-                        <option value="Puck">{isRtl ? 'باك (ذكر)' : 'Puck (Male)'}</option>
+                        <option value="Kore">{isRtl ? 'أنثى (Kore)' : 'Female (Kore)'}</option>
+                        <option value="Puck">{isRtl ? 'ذكر (Puck)' : 'Male (Puck)'}</option>
                         <option value="Charon">{isRtl ? 'شارون (ذكر)' : 'Charon (Male)'}</option>
                         <option value="Fenrir">{isRtl ? 'فنرير (ذكر)' : 'Fenrir (Male)'}</option>
                         <option value="Zephyr">{isRtl ? 'زفير (ذكر)' : 'Zephyr (Male)'}</option>
@@ -2258,6 +2502,15 @@ console.log(smartShareUrl);`}
 
         </div>
       </div>
+
+      <KnowledgeTemplatesModal
+        isOpen={isTemplateModalOpen}
+        onClose={() => setIsTemplateModalOpen(false)}
+        language={config.language || 'ar'}
+        initialTemplate={selectedTemplateType}
+        onSaveAsKnowledge={handleSaveTemplateAsKnowledge}
+        onInsertIntoEditor={handleInsertTemplateToEditor}
+      />
     </div>
   );
 };

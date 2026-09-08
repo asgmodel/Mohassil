@@ -1,5 +1,5 @@
 
-export type Dialect = 'najdi' | 'hijazi' | 'southern' | 'eastern';
+export type Dialect = 'najdi' | 'hijazi' | 'southern' | 'eastern' | 'arabic' | 'english';
 export type AppMode = 'chat' | 'live' | 'vision' | 'developer' | 'contact';
 export type Language = 'ar' | 'en';
 
@@ -19,6 +19,8 @@ export interface ContextSnippet {
   linked?: boolean;
   importedFromUrl?: boolean;
   importedAt?: number;
+  category?: string;
+  isPermanent?: boolean;
 }
 
 export interface Message {

@@ -116,12 +116,12 @@ export const WalkthroughTour: React.FC<WalkthroughTourProps> = ({
     {
       target: '#settings-dialects',
       title: {
-        ar: 'تخصيص اللهجة السعودية المحلية 🏜️',
-        en: 'Saudi Dialect Customization 🏜️'
+        ar: 'تخصيص اللهجة واللغة 🌐',
+        en: 'Dialect & Language Customization 🌐'
       },
       description: {
-        ar: 'اختر اللهجة السعودية التي تفضلها (نجدي، حجازي، جنوبي، أو شرقي). سيقوم المساعد بصياغة المفردات والنبرة والثقافة بناءً على اختيارك.',
-        en: 'Select your preferred local Saudi dialect (Najdi, Hijazi, Southern, or Eastern). The assistant will fully adapt its vocabulary, accent, and style.'
+        ar: 'اختر اللهجة السعودية (نجدي، حجازي، جنوبي، شرقي) أو اللغة العربية الفصحى أو الإنجليزية، ليتحدث الموديل باللغة واللهجة المختارة بدقة تامة.',
+        en: 'Select your preferred dialect (Najdi, Hijazi, Southern, Eastern) or choose Modern Standard Arabic or English to speak strictly in that language.'
       },
       position: 'bottom',
       actionBefore: () => {
@@ -140,8 +140,8 @@ export const WalkthroughTour: React.FC<WalkthroughTourProps> = ({
         en: 'Realistic Speech & Voice Settings 🎙️'
       },
       description: {
-        ar: 'اختر الصوت الذي يروقك من بين باقة الأصوات الواقعية المتطورة (Kore, Puck, Zephyr, Aoede) مع إمكانية سماع تجربة صوتية فورية قبل الحفظ.',
-        en: 'Select from high-quality realistic voices with real-time preview options, and fine-tune voice pitch or speech speed dynamically.'
+        ar: 'اختر الصوت الذي يروقك من بين باقة الأصوات الواقعية المتطورة (أنثى، ذكر) مع إمكانية سماع تجربة صوتية فورية قبل الحفظ.',
+        en: 'Select from high-quality realistic voices (Female, Male) with real-time preview options, and fine-tune voice pitch or speech speed dynamically.'
       },
       position: 'bottom',
       actionBefore: () => {

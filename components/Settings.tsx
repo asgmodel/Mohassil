@@ -508,7 +508,13 @@ const Settings: React.FC<SettingsProps> = ({
                           />
                           <div className="min-w-0">
                             <h4 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate select-all">{snippet.title}</h4>
-                            <div className="flex items-center gap-1.5 mt-0.5">
+                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                              {(snippet.category === 'financial_claim' || snippet.title?.includes('مطالبة مالية')) && (
+                                <span className="text-[8px] font-black px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 flex items-center gap-1">
+                                  <i className="fas fa-file-invoice-dollar text-[8px]"></i>
+                                  {isRtl ? 'مطالبة مالية' : 'Claim'}
+                                </span>
+                              )}
                               <span className={`text-[8px] font-black px-1.5 py-0.5 rounded uppercase ${
                                 snippet.type === 'url' ? 'bg-indigo-100 text-indigo-600' :
                                 snippet.type === 'file' ? 'bg-amber-100 text-amber-600' : 'bg-emerald-100 text-emerald-600'

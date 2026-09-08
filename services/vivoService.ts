@@ -234,18 +234,26 @@ export class VivoService {
       hasCamera: Boolean(hasCamera && !this.options.isAudioOnly)
     });
 
-    const syncDirectives = language === 'ar'
-      ? `\n\n### تعليمات التحكم والمزامنة الصوتية عبر محرك VIVO (VIVO AUDIO SYNC):\n- قاعدة إلزامية وحاسمة: أنت من يبدأ الكلام والمحادثة أولاً فور اتصال الجلسة، بادر بالحديث الصوتي فوراً ولا تنتظر المتصل أن يتكلم أبداً.\n- تجاوب باحترافية وتوازن، استمع بعناية ودون تكرار. إذا سُئلت عن إنهاء المحادثة أو قال المستخدم مع السلامة أطلق الحدث المناسب وأنهِ المحادثة بلباقة.`
-      : `\n\n### VIVO ENGINE AUDIO DIRECTIVES:\n- CRITICAL RULE: You MUST speak first immediately upon call connection. Do not wait for the user to speak.\n- You are powered by the VIVO conversational engine. Keep responses crisp, human, and balanced. Listen attentively and avoid repeating completed thoughts.`;
-
     const hasKnowledge = snippets.length > 0 || Boolean(urlData && urlData.trim().length > 0);
-    const personaDirective = language === 'ar'
+    const syncDirectives = (dialect === 'english' || language !== 'ar')
+      ? `\n\n### VIVO ENGINE AUDIO DIRECTIVES:\n- CRITICAL RULE: You MUST speak first immediately upon call connection. Do not wait for the user to speak.\n- You are powered by the VIVO conversational engine. Speak strictly in natural, fluent English. Keep responses crisp, human, and balanced. Listen attentively and avoid repeating completed thoughts.`
+      : `\n\n### تعليمات التحكم والمزامنة الصوتية عبر محرك VIVO (VIVO AUDIO SYNC):\n- قاعدة إلزامية وحاسمة: أنت من يبدأ الكلام والمحادثة أولاً فور اتصال الجلسة، بادر بالحديث الصوتي فوراً ولا تنتظر المتصل أن يتكلم أبداً.\n- تجاوب باحترافية وتوازن، استمع بعناية ودون تكرار. إذا سُئلت عن إنهاء المحادثة أو قال المستخدم مع السلامة أطلق الحدث المناسب وأنهِ المحادثة بلباقة.`;
+
+    const personaDirective = (dialect === 'english')
       ? (hasKnowledge
-          ? `\n[توجيه أسلوب التحدث - مقيد بالمعرفة]: تكلم بإيجاز شديد جملة أو جملتين فقط، ملتزماً تماماً بالمعرفة المتاحة بدون أي تخمين، وأنت الطرف الذي يبدأ الكلام والمكالمة فوراً.`
-          : `\n[توجيه أسلوب التحدث - لهجة وأسس الذكاء الرقمي]: أنت المساعد الذكي "لهجة" من تطوير شركة أسس الذكاء الرقمي، تحدث بود وبداهة ومبادرة باللهجة السعودية المختارة، وتفاعل مع ما تراه وتسمعه بذكاء وبدون أي إشارة إلى أنك نموذج لغوي.`)
-      : (hasKnowledge
-          ? `\n[Role directive - Bounded]: Speak first in 1-2 short sentences max, strictly bounded by the attached knowledge.`
-          : `\n[Role directive - Lahja & Ossos]: You are Lahja by Ossos Digital Intelligence. Speak first naturally, warmly, and concisely in the selected Saudi dialect.`);
+          ? `\n[Role directive - Bounded]: Speak in fluent English only. Speak first in 1-2 short sentences max, strictly bounded by the attached knowledge.`
+          : `\n[Role directive - Lahja & Ossos]: You are Lahja by Ossos Digital Intelligence. Speak strictly and naturally in fluent English. Speak first naturally, warmly, and concisely in English.`)
+      : (dialect === 'arabic')
+        ? (hasKnowledge
+            ? `\n[توجيه أسلوب التحدث - مقيد بالمعرفة]: تكلم باللغة العربية الفصحى السليمة بإيجاز شديد جملة أو جملتين فقط، ملتزماً تماماً بالمعرفة المتاحة بدون أي تخمين، وأنت الطرف الذي يبدأ الكلام والمكالمة فوراً.`
+            : `\n[توجيه أسلوب التحدث - لهجة وأسس الذكاء الرقمي]: أنت المساعد الذكي "لهجة" من تطوير شركة أسس الذكاء الرقمي، تحدث باللغة العربية الفصحى السليمة بود وبداهة ومبادرة، وتفاعل مع ما تراه وتسمعه بذكاء وبدون أي إشارة إلى أنك نموذج لغوي.`)
+        : language === 'ar'
+          ? (hasKnowledge
+              ? `\n[توجيه أسلوب التحدث - مقيد بالمعرفة]: تكلم بإيجاز شديد جملة أو جملتين فقط، ملتزماً تماماً بالمعرفة المتاحة بدون أي تخمين، وأنت الطرف الذي يبدأ الكلام والمكالمة فوراً.`
+              : `\n[توجيه أسلوب التحدث - لهجة وأسس الذكاء الرقمي]: أنت المساعد الذكي "لهجة" من تطوير شركة أسس الذكاء الرقمي، تحدث بود وبداهة ومبادرة باللهجة السعودية المختارة، وتفاعل مع ما تراه وتسمعه بذكاء وبدون أي إشارة إلى أنك نموذج لغوي.`)
+          : (hasKnowledge
+              ? `\n[Role directive - Bounded]: Speak first in 1-2 short sentences max, strictly bounded by the attached knowledge.`
+              : `\n[Role directive - Lahja & Ossos]: You are Lahja by Ossos Digital Intelligence. Speak first naturally, warmly, and concisely in the selected dialect.`);
 
     return `${basePrompt}\n${syncDirectives}\n${personaDirective}`;
   }
@@ -258,10 +266,42 @@ export class VivoService {
     const snippets = activeSnippets || [];
     const hasKnowledge = snippets.length > 0 || Boolean(urlData && urlData.trim().length > 0);
 
+    const isEnglishDialect = dialect === 'english';
+    const isArabicDialect = dialect === 'arabic';
+
     const dialectName = dialect === 'hijazi' ? 'الحجازية'
       : dialect === 'southern' ? 'الجنوبية'
       : dialect === 'eastern' ? 'الشرقية'
+      : dialect === 'arabic' ? 'العربية الفصحى'
       : 'النجدية';
+
+    if (isEnglishDialect) {
+      if (hasKnowledge) {
+        return `[IMMEDIATE SYSTEM DIRECTIVE - SPEAK FIRST IN ENGLISH]:
+You MUST start speaking immediately in English! Do not wait for the user to speak.
+You are the initiator of this call. Speak first in a concise, professional, human manner in fluent English grounded in your authorized knowledge. Greet briefly in English and state the purpose directly.`;
+      } else {
+        return `[IMMEDIATE SYSTEM DIRECTIVE - SPEAK FIRST IN ENGLISH]:
+You MUST start speaking immediately in English! Do not wait for the user to speak.
+You are the initiator of this call. Speak first warmly and naturally in fluent English, greet the user ("Hello, welcome!"), and ask how you can assist them today.`;
+      }
+    }
+
+    if (isArabicDialect) {
+      if (hasKnowledge) {
+        return `[أمر نظام فوري وعاجل - أنت من يبدأ الكلام والمكالمة أولاً الآن فوراً بصوتك]:
+تكلم فوراً الآن بصوتك باللغة العربية الفصحى السليمة والميسرة ولا تنتظر المتصل إطلاقاً!
+أنت الطرف المتصل والمبادر، تحدث بالعربية الفصحى كإنسان حقيقي ممثل لمُحصّل ومستشار ديون وأعمال رسمي.
+سلّم ترحيباً مقتضباً ومحترماً (مثل: "أهلاً وسهلاً بك، مرحباً بك")، وادخل في صلب موضوع المعرفة المرفقة فوراً واطرح سؤالك أو موضوعك باختصار شديد.
+ابدأ بالكلام الآن فوراً بصوتك وتحدث أولاً.`;
+      } else {
+        return `[أمر نظام فوري وعاجل - أنت من يبدأ الكلام والمكالمة أولاً الآن فوراً بصوتك]:
+تكلم فوراً الآن بصوتك باللغة العربية الفصحى السليمة والميسرة ولا تنتظر المتصل إطلاقاً!
+أنت الطرف المتصل والمبادر، تحدث باللغة العربية الفصحى كإنسان حقيقي متحدث ومساعد لبق وودود وبشوش.
+رحّب بالمتصل بترحيب دافئ ومختصر بالعربية الفصحى واسأله كيف يمكنك مساعدته اليوم (مثلاً: "أهلاً وسهلاً بك! مرحباً بك، كيف حالك؟ كيف يمكنني مساعدتك اليوم؟").
+ابدأ بالكلام الآن فوراً وتحدث أولاً بصوتك.`;
+      }
+    }
 
     if (language === 'ar') {
       if (hasKnowledge) {

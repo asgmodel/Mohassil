@@ -3,6 +3,7 @@ import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react'
 import { GoogleGenAI, LiveServerMessage, Modality } from '@google/genai';
 import { Language, Dialect, ContextSnippet, User, AppConfig } from '../types';
 import { getSystemInstruction } from '../constants';
+import { FINANCIAL_CLAIM_BLANK_TEMPLATE, PERMANENT_FINANCIAL_CLAIM_SNIPPET, PERMANENT_FINANCIAL_CLAIM_ID } from '../constants/financialClaim';
 import { saveVideo } from '../services/videoStorage';
 import { VivoService } from '../services/vivoService';
 import { isCallEndingPhrase } from '../services/callTerminationDetector';
@@ -2510,14 +2511,22 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                         </button>
                         <h4 className="text-xs font-black text-white">{selectedKnowledgeDetail.title}</h4>
                       </div>
-                      <span className="text-[9px] px-2 py-0.5 rounded-md font-bold bg-white/5 text-zinc-400">
-                        {selectedKnowledgeDetail.type === 'url' ? (language === 'ar' ? 'موقع ويب' : 'Website') : (language === 'ar' ? 'مستند' : 'Doc')}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {(selectedKnowledgeDetail.category === 'financial_claim' || selectedKnowledgeDetail.id === PERMANENT_FINANCIAL_CLAIM_ID || (selectedKnowledgeDetail.title && selectedKnowledgeDetail.title.includes('مطالبة مالية'))) && (
+                          <span className="text-[9px] px-2 py-0.5 rounded-md font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                            <i className="fa-solid fa-file-invoice-dollar text-[8px]"></i>
+                            {language === 'ar' ? 'مطالبة مالية' : 'Claim'}
+                          </span>
+                        )}
+                        <span className="text-[9px] px-2 py-0.5 rounded-md font-bold bg-white/5 text-zinc-400">
+                          {selectedKnowledgeDetail.type === 'url' ? (language === 'ar' ? 'موقع ويب' : 'Website') : (language === 'ar' ? 'مستند' : 'Doc')}
+                        </span>
+                      </div>
                     </div>
                     {selectedKnowledgeDetail.url && (
                       <p className="text-[10px] text-blue-400 font-mono break-all">{selectedKnowledgeDetail.url}</p>
                     )}
-                    <div className="mt-3 p-3 bg-zinc-900/90 rounded-xl border border-white/5 text-xs text-zinc-300 font-sans leading-relaxed max-h-[40vh] overflow-y-auto whitespace-pre-wrap">
+                    <div className="mt-3 p-3 bg-zinc-900/90 rounded-xl border border-white/5 text-xs text-zinc-300 font-sans leading-relaxed max-h-[40vh] overflow-y-auto whitespace-pre-wrap select-text selection:bg-emerald-500/20">
                       {selectedKnowledgeDetail.content}
                     </div>
                   </div>
@@ -2577,13 +2586,23 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                             </div>
                           </button>
                           <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
-                            <i className={`fa-solid ${snippet.type === 'url' ? 'fa-globe text-cyan-400' : 'fa-file-lines text-amber-400'} text-xs`}></i>
+                            <i className={`fa-solid ${
+                              (snippet.category === 'financial_claim' || snippet.id === PERMANENT_FINANCIAL_CLAIM_ID || (snippet.title && snippet.title.includes('مطالبة مالية')))
+                                ? 'fa-file-invoice-dollar text-amber-400'
+                                : snippet.type === 'url' ? 'fa-globe text-cyan-400' : 'fa-file-lines text-amber-400'
+                            } text-xs`}></i>
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-xs font-black text-white truncate max-w-[280px]">
                                 {snippet.title}
                               </span>
+                              {(snippet.category === 'financial_claim' || snippet.id === PERMANENT_FINANCIAL_CLAIM_ID || (snippet.title && snippet.title.includes('مطالبة مالية'))) && (
+                                <span className="text-[8px] font-extrabold px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                                  <i className="fa-solid fa-file-invoice-dollar text-[8px]"></i>
+                                  {language === 'ar' ? 'مطالبة مالية' : 'Claim'}
+                                </span>
+                              )}
                               {isSelected ? (
                                 <span className="text-[8px] font-extrabold px-1.5 py-0.2 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                                   {language === 'ar' ? 'مفعّل في الموديل' : 'Active in Model'}
@@ -2675,10 +2694,38 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
 
             {/* Modal Form */}
             <form onSubmit={handleSaveNewKnowledge} className="p-5 space-y-4 text-right rtl:text-right">
-              {/* Type Indicator */}
-              <div className="flex items-center gap-2.5 p-2.5 bg-zinc-950/60 rounded-2xl border border-white/5 text-emerald-300 text-xs font-bold">
-                <i className="fa-solid fa-file-lines text-amber-400 text-sm"></i>
-                <span>{language === 'ar' ? 'إضافة نص / مستند معرفي' : 'Text / Document Knowledge'}</span>
+              {/* Type Indicator & Quick Templates */}
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-zinc-950/60 rounded-2xl border border-white/5">
+                <div className="flex items-center gap-2 text-emerald-300 text-xs font-bold">
+                  <i className="fa-solid fa-file-lines text-amber-400 text-sm"></i>
+                  <span>{language === 'ar' ? 'إضافة نص / مستند معرفي' : 'Text / Document Knowledge'}</span>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddTitle(language === 'ar' ? 'مطالبة مالية - [اسم العميل أو المشروع]' : 'Financial Claim - [Client/Project]');
+                      setAddContent(FINANCIAL_CLAIM_BLANK_TEMPLATE);
+                    }}
+                    className="text-[10px] font-bold px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1 transition-all active:scale-95"
+                    title={language === 'ar' ? 'إدراج قالب مطالبة مالية فارغ منسق' : 'Insert financial claim template'}
+                  >
+                    <i className="fa-solid fa-file-invoice-dollar text-amber-400"></i>
+                    <span>{language === 'ar' ? '📄 قالب مطالبة' : 'Claim Template'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddTitle(PERMANENT_FINANCIAL_CLAIM_SNIPPET.title);
+                      setAddContent(PERMANENT_FINANCIAL_CLAIM_SNIPPET.content);
+                    }}
+                    className="text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1 transition-all active:scale-95"
+                    title={language === 'ar' ? 'إدراج مثال مطالبة معتمد ومكتمل للتعديل عليه' : 'Insert completed claim example'}
+                  >
+                    <i className="fa-solid fa-stamp text-emerald-400"></i>
+                    <span>{language === 'ar' ? '✨ مثال معتمد' : 'Filled Example'}</span>
+                  </button>
+                </div>
               </div>
 
               {/* Title Input */}
@@ -2987,17 +3034,6 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                         <i className="fa-solid fa-plus text-emerald-400 text-[8px]"></i>
                         <span>{language === 'ar' ? 'إضافة معرفة' : 'Add Knowledge'}</span>
                       </button>
-
-                      <span className={`text-[8px] font-extrabold px-2 py-0.5 rounded-full border flex items-center gap-1.5 shrink-0 ${
-                        activeSnippets.length > 0 
-                          ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/40' 
-                          : 'bg-zinc-800 text-zinc-400 border-white/10'
-                      }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${activeSnippets.length > 0 ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'}`}></span>
-                        {activeSnippets.length > 0 
-                          ? (language === 'ar' ? 'مصدر محدد (راديو)' : '1 Selected (Radio)') 
-                          : (language === 'ar' ? 'بدون تحديد (طبيعي)' : 'None (Natural)')}
-                      </span>
                     </div>
                   </div>
 
