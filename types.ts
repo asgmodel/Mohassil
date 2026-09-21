@@ -53,6 +53,7 @@ export interface AppConfig {
   timerSaveInterval?: number; // in seconds
   urlData?: string;
   contextScope?: 'chat' | 'live' | 'all';
+  autoEndCallEnabled?: boolean; // When false, calls are never disconnected automatically (KeyPass & triggers disabled)
 }
 
 export interface User {
@@ -83,4 +84,20 @@ export interface ServiceDefinition {
   isNew?: boolean;
   integrations?: string[];
   capabilities?: string[];
+}
+
+export type SimCallState = 'IDLE' | 'RINGING' | 'ACTIVE' | 'ENDED';
+
+export interface SimTelephonyStatus {
+  simInserted: boolean;
+  carrier?: string;
+  signalQuality: number;
+  towerConnected: boolean;
+  callState: SimCallState;
+  callerNumber?: string;
+  callerName?: string;
+  activePort?: string;
+  audioInputPort?: string;
+  audioOutputPort?: string;
+  autoAnswerEnabled?: boolean;
 }

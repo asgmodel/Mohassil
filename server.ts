@@ -756,6 +756,186 @@ app.get('/api/proxy-web-content', async (req, res) => {
   }
 });
 
+// --- SIM Card & Cellular Telephony Port Bridge ---
+interface TelephonyState {
+  simInserted: boolean;
+  carrier: string;
+  signalQuality: number;
+  towerConnected: boolean;
+  callState: 'IDLE' | 'RINGING' | 'ACTIVE' | 'ENDED';
+  callerNumber?: string;
+  callerName?: string;
+  activePort: string;
+  autoAnswerEnabled: boolean;
+  lastUpdated: number;
+}
+
+const telephonyState: TelephonyState = {
+  simInserted: true,
+  carrier: 'STC / Mobily / Zain (Cellular Network)',
+  signalQuality: 92,
+  towerConnected: true,
+  callState: 'IDLE',
+  activePort: process.env.GSM_PORT || 'GSM_SIM_AUDIO_PORT_1',
+  autoAnswerEnabled: true,
+  lastUpdated: Date.now()
+};
+
+// Registered SSE clients for real-time cellular call events
+const sseClients: Set<express.Response> = new Set();
+
+const broadcastTelephonyEvent = (eventType: string, extra: any = {}) => {
+  const payload = JSON.stringify({
+    event: eventType,
+    status: telephonyState,
+    timestamp: Date.now(),
+    ...extra
+  });
+  sseClients.forEach(client => {
+    try {
+      client.write(`data: ${payload}\n\n`);
+    } catch (e) {
+      sseClients.delete(client);
+    }
+  });
+};
+
+// In-memory queue for outgoing AI voice buffers destined for the SIM board's TX port
+let outgoingAudioQueue: Array<{
+  id: string;
+  audioData: string;
+  mimeType: string;
+  timestamp: number;
+}> = [];
+
+// In-memory queue for incoming caller audio buffers from the SIM board
+let incomingCallerAudioQueue: Array<{
+  id: string;
+  audioData: string;
+  mimeType: string;
+  timestamp: number;
+}> = [];
+
+// 1. Get SIM board status
+app.get('/api/v1/telephony/status', (req, res) => {
+  res.json({
+    status: telephonyState,
+    queueLength: outgoingAudioQueue.length
+  });
+});
+
+// 2. Real-time Server-Sent Events (SSE) for SIM board call events
+app.get('/api/v1/telephony/events', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  sseClients.add(res);
+  res.write(`data: ${JSON.stringify({ event: 'INIT', status: telephonyState })}\n\n`);
+
+  req.on('close', () => {
+    sseClients.delete(res);
+  });
+});
+
+// 3. Configure SIM board port & auto-answer behavior
+app.post('/api/v1/telephony/config', (req, res) => {
+  const { autoAnswer, telephonyPortName, carrier } = req.body;
+  if (typeof autoAnswer === 'boolean') telephonyState.autoAnswerEnabled = autoAnswer;
+  if (telephonyPortName) telephonyState.activePort = telephonyPortName;
+  if (carrier) telephonyState.carrier = carrier;
+  telephonyState.lastUpdated = Date.now();
+
+  broadcastTelephonyEvent('CONFIG_UPDATED');
+  res.json({ success: true, status: telephonyState });
+});
+
+// 4. Handle Incoming Call Events from GSM SIM Board / Tower
+app.post('/api/v1/telephony/call-event', (req, res) => {
+  const { event, callerNumber, callerName, reason } = req.body;
+
+  if (event === 'ring' || event === 'incoming_call') {
+    telephonyState.callState = 'RINGING';
+    telephonyState.callerNumber = callerNumber || '+9665XXXXXXXX';
+    telephonyState.callerName = callerName || (telephonyState.callerNumber ? `Caller ${telephonyState.callerNumber}` : 'مكالمة واردة');
+    telephonyState.lastUpdated = Date.now();
+    broadcastTelephonyEvent('RINGING', { callerNumber: telephonyState.callerNumber, callerName: telephonyState.callerName });
+  } else if (event === 'answer' || event === 'connected') {
+    telephonyState.callState = 'ACTIVE';
+    telephonyState.lastUpdated = Date.now();
+    broadcastTelephonyEvent('CONNECTED', { callerNumber: telephonyState.callerNumber });
+  } else if (event === 'hangup' || event === 'ended') {
+    telephonyState.callState = 'ENDED';
+    telephonyState.lastUpdated = Date.now();
+    broadcastTelephonyEvent('DISCONNECTED', { reason: reason || 'Call ended' });
+    setTimeout(() => {
+      telephonyState.callState = 'IDLE';
+      telephonyState.callerNumber = undefined;
+      telephonyState.callerName = undefined;
+      broadcastTelephonyEvent('STATUS_CHANGE');
+    }, 1500);
+  }
+
+  res.json({ success: true, status: telephonyState });
+});
+
+// 5. Transmit AI voice to the SIM board's communication port
+app.post('/api/v1/telephony/send-audio', (req, res) => {
+  const { audioData, mimeType = 'audio/pcm;rate=24000' } = req.body;
+  if (!audioData) {
+    res.status(400).json({ error: 'audioData is required' });
+    return;
+  }
+
+  outgoingAudioQueue.push({
+    id: Date.now().toString(),
+    audioData,
+    mimeType,
+    timestamp: Date.now()
+  });
+
+  if (outgoingAudioQueue.length > 50) {
+    outgoingAudioQueue = outgoingAudioQueue.slice(-50);
+  }
+
+  broadcastTelephonyEvent('AUDIO_OUT_TRANSMITTED', { chunksPending: outgoingAudioQueue.length });
+  res.json({ success: true, queueLength: outgoingAudioQueue.length });
+});
+
+// 6. Pull outgoing AI audio for GSM hardware daemon
+app.get('/api/v1/telephony/outgoing-audio', (req, res) => {
+  const chunk = outgoingAudioQueue.shift();
+  if (!chunk) {
+    res.status(204).end();
+    return;
+  }
+  res.json(chunk);
+});
+
+// 7. Push incoming caller audio from SIM board port to the server
+app.post('/api/v1/telephony/audio-bridge', (req, res) => {
+  const { audioData, mimeType = 'audio/pcm;rate=16000' } = req.body;
+  if (!audioData) {
+    res.status(400).json({ error: 'audioData is required' });
+    return;
+  }
+
+  incomingCallerAudioQueue.push({
+    id: Date.now().toString(),
+    audioData,
+    mimeType,
+    timestamp: Date.now()
+  });
+
+  if (incomingCallerAudioQueue.length > 50) {
+    incomingCallerAudioQueue = incomingCallerAudioQueue.slice(-50);
+  }
+
+  broadcastTelephonyEvent('AUDIO_IN_RECEIVED', { chunksPending: incomingCallerAudioQueue.length });
+  res.json({ success: true, queueLength: incomingCallerAudioQueue.length });
+});
+
 // Health Check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', version: '1.0.0' });

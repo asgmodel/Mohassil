@@ -20,10 +20,12 @@ export interface VivoServiceOptions {
   isAudioOnly?: boolean;
   hasCamera?: boolean;
   selectedDeviceId?: string;
+  audioDeviceId?: string;
   turnTakingPriority?: TurnTakingPriority;
   activeSnippets?: ContextSnippet[];
   urlData?: string;
   location?: { lat: number; lng: number };
+  autoEndCallEnabled?: boolean;
 }
 
 export interface VivoServiceCallbacks {
@@ -235,9 +237,13 @@ export class VivoService {
     });
 
     const hasKnowledge = snippets.length > 0 || Boolean(urlData && urlData.trim().length > 0);
+    const callEndDirective = this.options.autoEndCallEnabled
+      ? (language === 'ar' ? 'إذا سُئلت عن إنهاء المحادثة أو قال المستخدم مع السلامة أطلق الحدث المناسب وأنهِ المحادثة بلباقة.' : 'If asked to end the conversation or the user says goodbye, conclude politely.')
+      : (language === 'ar' ? 'قاعدة هامة وحاسمة: لا تقفل أو تنهِ المكالمة أو المحادثة تلقائياً أبداً! ابقَ متصلاً ومتاحاً دائماً حتى يقوم المتصل نفسه بإنهاء المكالمة يدوياً.' : 'CRITICAL RULE: Never end or disconnect the call automatically. Remain continuously connected and responsive until the caller hangs up manually.');
+
     const syncDirectives = (dialect === 'english' || language !== 'ar')
-      ? `\n\n### VIVO ENGINE AUDIO DIRECTIVES:\n- CRITICAL RULE: You MUST speak first immediately upon call connection. Do not wait for the user to speak.\n- You are powered by the VIVO conversational engine. Speak strictly in natural, fluent English. Keep responses crisp, human, and balanced. Listen attentively and avoid repeating completed thoughts.`
-      : `\n\n### تعليمات التحكم والمزامنة الصوتية عبر محرك VIVO (VIVO AUDIO SYNC):\n- قاعدة إلزامية وحاسمة: أنت من يبدأ الكلام والمحادثة أولاً فور اتصال الجلسة، بادر بالحديث الصوتي فوراً ولا تنتظر المتصل أن يتكلم أبداً.\n- تجاوب باحترافية وتوازن، استمع بعناية ودون تكرار. إذا سُئلت عن إنهاء المحادثة أو قال المستخدم مع السلامة أطلق الحدث المناسب وأنهِ المحادثة بلباقة.`;
+      ? `\n\n### VIVO ENGINE AUDIO DIRECTIVES:\n- CRITICAL RULE: You MUST speak first immediately upon call connection. Do not wait for the user to speak.\n- You are powered by the VIVO conversational engine. Speak strictly in natural, fluent English. Keep responses crisp, human, and balanced. Listen attentively and avoid repeating completed thoughts.\n- ${callEndDirective}`
+      : `\n\n### تعليمات التحكم والمزامنة الصوتية عبر محرك VIVO (VIVO AUDIO SYNC):\n- قاعدة إلزامية وحاسمة: أنت من يبدأ الكلام والمحادثة أولاً فور اتصال الجلسة، بادر بالحديث الصوتي فوراً ولا تنتظر المتصل أن يتكلم أبداً.\n- تجاوب باحترافية وتوازن، استمع بعناية ودون تكرار.\n- ${callEndDirective}`;
 
     const personaDirective = (dialect === 'english')
       ? (hasKnowledge
@@ -376,8 +382,11 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
     this.proactiveAdapter = adapter;
 
     // KeyPass semantic triggers
-    const keyPassRules: KeyPassDefinition[] = [
-      {
+    const keyPassRules: KeyPassDefinition[] = [];
+
+    // Only register END_CONVERSATION when autoEndCallEnabled is explicitly enabled
+    if (this.options.autoEndCallEnabled) {
+      keyPassRules.push({
         key: 'END_CONVERSATION',
         prompt: language === 'ar' 
           ? 'المتحدث أو المتصل يطلب أو يوحي بإنهاء المكالمة أو إغلاقها، أو يقول: مع السلامة، في أمان الله، باي، مع السلامه، وداعاً، نشوفك على خير، نلتقي على خير، سلام، سكر الخط، قفل الخط، قفل، سكر، اغلق المكالمة، أنهِ المكالمة، انهاء المكالمة، سكر الكاميرا، أغلق الكاميرا، انتهينا خلاص، goodbye, bye, end call, hang up.' 
@@ -387,7 +396,10 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
         minConfidence: 0.72,
         cooldownMs: 1500,
         once: true
-      },
+      });
+    }
+
+    keyPassRules.push(
       {
         key: 'REPEAT_REQUEST',
         prompt: language === 'ar'
@@ -407,7 +419,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
         finalOnly: true,
         minConfidence: 0.82
       }
-    ];
+    );
 
     const canUseVideo = Boolean(hasCamera && !isAudioOnly);
     const mode = canUseVideo ? 'video' : 'audio';
@@ -445,6 +457,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
       },
       audio: {
         enabled: true,
+        deviceId: this.options.audioDeviceId || undefined,
         echoCancellation: true,
         noiseSuppression: true,
         autoGainControl: true,
@@ -580,6 +593,11 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
 
     // KeyPass triggers
     unsub.push(c.on('keypass.matched', (payload) => {
+      // If autoEndCallEnabled is false, do not forward or trigger END_CONVERSATION
+      if (payload.key === 'END_CONVERSATION' && !this.options.autoEndCallEnabled) {
+        console.log('[VivoService] Suppressed END_CONVERSATION keypass because autoEndCallEnabled is false');
+        return;
+      }
       this.callbacks.onKeyPassMatched?.({
         key: payload.key,
         text: payload.text,

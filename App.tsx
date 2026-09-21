@@ -58,6 +58,7 @@ const App: React.FC = () => {
         activeContextId: undefined,
         activeContextIds: [],
         voice: initialVoice,
+        autoEndCallEnabled: parsed.autoEndCallEnabled ?? false,
         mode: parsed.mode === 'chat' ? 'vision' : (parsed.mode || 'vision')
       } : {
         dialect: 'najdi',
@@ -69,7 +70,8 @@ const App: React.FC = () => {
         language: 'ar',
         contextScope: 'all',
         activeContextId: undefined,
-        activeContextIds: []
+        activeContextIds: [],
+        autoEndCallEnabled: false
       };
       if (parsed && (!parsed.voice || !['Kore', 'Puck'].includes(parsed.voice))) {
         try {
@@ -1348,6 +1350,7 @@ const App: React.FC = () => {
               setContextSnippets={setContextSnippets}
               user={user}
               onUpdateConfig={handleUpdateConfig}
+              autoEndCallEnabled={config.autoEndCallEnabled ?? false}
               timerSaveInterval={config.timerSaveInterval}
               urlData={resolvedUrlData}
               onSelectContext={(id) => setConfig(p => ({...p, activeContextId: id}))}

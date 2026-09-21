@@ -7,6 +7,7 @@ import { FINANCIAL_CLAIM_BLANK_TEMPLATE, PERMANENT_FINANCIAL_CLAIM_SNIPPET, PERM
 import { saveVideo } from '../services/videoStorage';
 import { VivoService } from '../services/vivoService';
 import { isCallEndingPhrase } from '../services/callTerminationDetector';
+import { simTelephonyService } from '../services/simTelephonyService';
 import VideoGallery from './VideoGallery';
 import { db, auth, doc, getDoc, setDoc, onSnapshot, serverTimestamp, collection, addDoc, updateDoc } from '../firebase';
 
@@ -32,6 +33,7 @@ interface VisionLiveModeProps {
   timerSaveInterval?: number;
   urlData?: string;
   onSelectContext?: (id: string | undefined) => void;
+  autoEndCallEnabled?: boolean;
 }
 
 function encode(bytes: Uint8Array) {
@@ -81,8 +83,14 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
   onSessionUpdate, 
   timerSaveInterval, 
   urlData,
-  onSelectContext 
+  onSelectContext,
+  autoEndCallEnabled = false
 }) => {
+  const autoEndCallEnabledRef = useRef<boolean>(Boolean(autoEndCallEnabled));
+  useEffect(() => {
+    autoEndCallEnabledRef.current = Boolean(autoEndCallEnabled);
+  }, [autoEndCallEnabled]);
+
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isActive, setIsActive] = useState(() => {
     try {
@@ -531,6 +539,10 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
     message: '',
     source: ''
   });
+
+  // SIM Board & Cellular Telephony Audio Port references
+  const simAudioInputIdRef = useRef<string | null>(null);
+  const simAudioOutputIdRef = useRef<string | null>(null);
 
   // Check for restorable Vivo session on load
   useEffect(() => {
@@ -1235,6 +1247,7 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
 
   const stopSession = useCallback(() => {
     try {
+      simTelephonyService.hangupCall().catch(() => {});
       if (speechRecognitionRef.current) {
         try { speechRecognitionRef.current.abort(); } catch (e) {}
         speechRecognitionRef.current = null;
@@ -1357,10 +1370,18 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
     }
   }, [isRecording, stopCamera]);
 
-  const triggerCallTermination = useCallback((source: 'assistant' | 'user' | 'keypass', phrase?: string) => {
+  const triggerCallTermination = useCallback((source: 'assistant' | 'user' | 'keypass' | 'manual', phrase?: string) => {
+    // If autoEndCallEnabled is false, NEVER allow automatic disconnection from AI, speech, or KeyPass!
+    // The call must strictly remain active until manually ended by the user.
+    if (!autoEndCallEnabledRef.current && source !== 'manual') {
+      console.log(`[Call Termination] Ignored automatic termination from ${source} ("${phrase || ''}") because auto-end is disabled in settings. Only manual hangup is allowed.`);
+      return;
+    }
+
     if (isEndingCallRef.current) return;
     isEndingCallRef.current = true;
     
+    simTelephonyService.hangupCall().catch(() => {});
     console.log(`[Call Termination] Triggered by ${source}: "${phrase || ''}". Shutting down call and camera cleanly without error.`);
 
     setCallEndingNotice({
@@ -1388,6 +1409,7 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
   }, [language, stopSession]);
 
   const checkAndHandleCallEnding = useCallback((text: string, role: 'assistant' | 'user') => {
+    if (!autoEndCallEnabledRef.current) return;
     if (!text || isEndingCallRef.current) return;
     const match = isCallEndingPhrase(text, role);
     if (match.matched) {
@@ -1509,6 +1531,11 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
       const videoDevices = allDevices.filter(device => device.kind === 'videoinput');
       setDevices(videoDevices);
       if (!selectedDeviceId && videoDevices.length > 0) setSelectedDeviceId(videoDevices[0].deviceId);
+
+      // Auto-detect and bind cellular SIM board telephony audio ports
+      const telephonyPorts = await simTelephonyService.discoverTelephonyAudioDevices();
+      if (telephonyPorts.recommendedInput) simAudioInputIdRef.current = telephonyPorts.recommendedInput.deviceId;
+      if (telephonyPorts.recommendedOutput) simAudioOutputIdRef.current = telephonyPorts.recommendedOutput.deviceId;
     } catch (e) { console.error(e); }
   }, [selectedDeviceId]);
 
@@ -1545,6 +1572,7 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
           const constraints: MediaStreamConstraints = {
             video: deviceId ? { deviceId: { exact: deviceId }, width: 1280, height: 720 } : { facingMode: 'user', width: 1280, height: 720 },
             audio: {
+              deviceId: simAudioInputIdRef.current ? { ideal: simAudioInputIdRef.current } : undefined,
               echoCancellation: true,
               noiseSuppression: true,
               autoGainControl: true
@@ -1564,6 +1592,7 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
           try {
             stream = await navigator.mediaDevices.getUserMedia({
               audio: {
+                deviceId: simAudioInputIdRef.current ? { ideal: simAudioInputIdRef.current } : undefined,
                 echoCancellation: true,
                 noiseSuppression: true,
                 autoGainControl: true
@@ -1741,10 +1770,12 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
             isAudioOnly,
             hasCamera,
             selectedDeviceId,
+            audioDeviceId: simAudioInputIdRef.current || undefined,
             turnTakingPriority: vivoTurnTaking,
             activeSnippets,
             urlData,
-            location
+            location,
+            autoEndCallEnabled: autoEndCallEnabledRef.current
           }, {
             onStatusChange: (vStatus) => {
               if (sessionId !== sessionCounterRef.current) return;
@@ -1777,31 +1808,43 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
               if (sessionId !== sessionCounterRef.current) return;
               setAssistantTranscript(fullText);
               lastActivityRef.current = Date.now();
-              checkAndHandleCallEnding(fullText, 'assistant');
+              if (autoEndCallEnabledRef.current) {
+                checkAndHandleCallEnding(fullText, 'assistant');
+              }
             },
             onAssistantTextFinal: (text) => {
               if (sessionId !== sessionCounterRef.current) return;
               setAssistantTranscript(text);
               lastActivityRef.current = Date.now();
-              checkAndHandleCallEnding(text, 'assistant');
+              if (autoEndCallEnabledRef.current) {
+                checkAndHandleCallEnding(text, 'assistant');
+              }
             },
             onUserTranscriptDelta: (_delta, fullText) => {
               if (sessionId !== sessionCounterRef.current) return;
               setUserTranscript(fullText);
               lastActivityRef.current = Date.now();
-              checkAndHandleCallEnding(fullText, 'user');
+              if (autoEndCallEnabledRef.current) {
+                checkAndHandleCallEnding(fullText, 'user');
+              }
             },
             onUserTranscriptFinal: (text) => {
               if (sessionId !== sessionCounterRef.current) return;
               setUserTranscript(text);
               lastActivityRef.current = Date.now();
-              checkAndHandleCallEnding(text, 'user');
+              if (autoEndCallEnabledRef.current) {
+                checkAndHandleCallEnding(text, 'user');
+              }
             },
             onKeyPassMatched: (kp) => {
               if (sessionId !== sessionCounterRef.current) return;
               setVivoKeyPassMatch({ key: kp.key, text: kp.text, at: Date.now() });
               if (kp.key === 'END_CONVERSATION') {
-                triggerCallTermination('keypass', kp.text);
+                if (autoEndCallEnabledRef.current) {
+                  triggerCallTermination('keypass', kp.text);
+                } else {
+                  console.log('[KeyPass] END_CONVERSATION ignored because autoEndCallEnabled is false.');
+                }
               }
             },
             onTurnInterrupted: () => {
@@ -2112,13 +2155,26 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
             for (const part of parts) {
               if (part.text) {
                 setAssistantTranscript(part.text);
-                checkAndHandleCallEnding(part.text, 'assistant');
+                if (autoEndCallEnabledRef.current) {
+                  checkAndHandleCallEnding(part.text, 'assistant');
+                }
               }
             }
 
             const audioData = message.serverContent?.modelTurn?.parts[0]?.inlineData?.data;
             if (audioData) {
               setStatus('speaking');
+
+              // Transmit AI voice to the SIM board communication port for the caller on the mobile tower
+              simTelephonyService.transmitAudioToCaller(audioData, 24000).catch(() => {});
+
+              // Route Web Audio output to SIM board audio port if supported
+              if (outputAudioContext && typeof (outputAudioContext as any).setSinkId === 'function' && simAudioOutputIdRef.current) {
+                try {
+                  (outputAudioContext as any).setSinkId(simAudioOutputIdRef.current);
+                } catch (e) {}
+              }
+
               const audioBuffer = await decodeAudioData(decode(audioData), outputAudioContext, 24000, 1);
               if (sessionId !== sessionCounterRef.current) return;
               const source = outputAudioContext.createBufferSource();
@@ -2255,6 +2311,40 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
       }
     }
   };
+
+  // SIM Card Cellular Telephony Port Bridge: Auto-answer incoming SIM call & bridge audio to/from AI
+  useEffect(() => {
+    // 1. Discover and attach to SIM card telephony audio hardware ports
+    simTelephonyService.discoverTelephonyAudioDevices().then((res) => {
+      if (res.recommendedInput) simAudioInputIdRef.current = res.recommendedInput.deviceId;
+      if (res.recommendedOutput) simAudioOutputIdRef.current = res.recommendedOutput.deviceId;
+    }).catch(() => {});
+
+    // 2. Listen to SIM card and cellular tower call events
+    const unsubscribe = simTelephonyService.addListener((event) => {
+      if (event.type === 'RINGING') {
+        console.log('[SIM Telephony Bridge] Incoming call detected from cellular tower:', event.callerNumber);
+        const autoAnswer = simTelephonyService.getConfig().autoAnswer;
+        if (autoAnswer && !isActive && !isEndingCallRef.current) {
+          simTelephonyService.answerCall(event.callerNumber).catch(() => {});
+          setTimeout(() => {
+            if (!shouldBeActiveRef.current) {
+              startSession();
+            }
+          }, 300);
+        }
+      } else if (event.type === 'DISCONNECTED') {
+        console.log('[SIM Telephony Bridge] Call disconnected from cellular tower');
+        if (isActive && !isEndingCallRef.current) {
+          triggerCallTermination('user', 'SIM Call Disconnected');
+        }
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [isActive, triggerCallTermination]);
 
   // Watchdog Effect: Detect connection hangs
   useEffect(() => {

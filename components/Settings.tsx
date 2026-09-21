@@ -341,6 +341,87 @@ const Settings: React.FC<SettingsProps> = ({
                   ))}
                 </div>
               </div>
+
+              {/* Call Termination & KeyPass Triggers Control */}
+              <div id="settings-call-termination" className="space-y-3">
+                <h3 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest flex items-center justify-between">
+                  <span>{isRtl ? 'التحكم في إنهاء المكالمة ومحفزات KeyPass' : 'Call Termination & KeyPass Triggers'}</span>
+                  <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${
+                    config.autoEndCallEnabled 
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20' 
+                      : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                  }`}>
+                    {config.autoEndCallEnabled 
+                      ? (isRtl ? 'إنهاء تلقائي نشط' : 'Auto-End Active') 
+                      : (isRtl ? 'إنهاء يدوي فقط' : 'Manual Hangup Only')}
+                  </span>
+                </h3>
+
+                <div className={`p-4 rounded-2xl border transition-all ${
+                  config.autoEndCallEnabled
+                    ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-200/80 dark:border-amber-800/30'
+                    : 'bg-zinc-50 dark:bg-zinc-800/50 border-zinc-200/80 dark:border-white/10'
+                }`}>
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                        config.autoEndCallEnabled
+                          ? 'bg-amber-500 text-white shadow-md shadow-amber-500/20'
+                          : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'
+                      }`}>
+                        <i className={`fas ${config.autoEndCallEnabled ? 'fa-bolt' : 'fa-hand'} text-sm`}></i>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-xs font-black text-zinc-900 dark:text-white">
+                            {isRtl ? 'فصل المكالمة التلقائي (KeyPass)' : 'Automatic Call Disconnect (KeyPass)'}
+                          </h4>
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400 max-w-sm">
+                          {isRtl
+                            ? 'إذا كان هذا الخيار غير مفعل، لن تنفصل المكالمة نهائياً إلا عند الضغط يدوياً على زر إنهاء المكالمة. يتم إيقاف محفزات KeyPass التلقائية وعبارات الوداع.'
+                            : 'When disabled, the conversation will never disconnect automatically until you manually hang up. KeyPass triggers and goodbye detectors remain stopped.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Master Switch Button */}
+                    <div dir="ltr" className="shrink-0 pt-0.5">
+                      <button
+                        id="btn-toggle-auto-end-call"
+                        type="button"
+                        role="switch"
+                        aria-checked={Boolean(config.autoEndCallEnabled)}
+                        onClick={() => onUpdate({ autoEndCallEnabled: !config.autoEndCallEnabled })}
+                        className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 ${
+                          config.autoEndCallEnabled ? 'bg-amber-500 shadow-md shadow-amber-500/30' : 'bg-zinc-300 dark:bg-zinc-700'
+                        }`}
+                      >
+                        <span className="sr-only">Toggle Auto-End Call KeyPass</span>
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                            config.autoEndCallEnabled ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mode explanation footer */}
+                  <div className="mt-3 pt-3 border-t border-zinc-200/60 dark:border-white/5 flex items-center justify-between text-[10px]">
+                    <span className="text-zinc-400 font-bold flex items-center gap-1.5">
+                      <i className={`fas ${config.autoEndCallEnabled ? 'fa-triangle-exclamation text-amber-500' : 'fa-shield-halved text-emerald-500'}`}></i>
+                      {config.autoEndCallEnabled
+                        ? (isRtl ? 'المكالمة ستنتهي فور رصد أي عبارة وداع أو محفز KeyPass.' : 'Call disconnects on detected goodbye phrases or KeyPass.')
+                        : (isRtl ? 'وضع الأمان: المكالمة مستمرة بدون أي فصل آلي (إنهاء يدوي فقط).' : 'Safety mode: Continuous session without auto-hangup (manual only).')}
+                    </span>
+                    <span className="font-extrabold text-zinc-500 dark:text-zinc-400">
+                      {config.autoEndCallEnabled ? (isRtl ? 'مفعّل' : 'ON') : (isRtl ? 'متوقف (الموصى به)' : 'OFF (Default)')}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </>
           )}
 
