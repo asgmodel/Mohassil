@@ -446,7 +446,7 @@ export const WalkthroughTour: React.FC<WalkthroughTourProps> = ({
             )}
             <button
               onClick={handleNext}
-              className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black shadow-lg shadow-emerald-500/10 active:scale-95 transition-all flex items-center gap-1.5"
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-lg shadow-emerald-500/10 active:scale-95 transition-all flex items-center gap-1.5"
             >
               <span>{currentStep === steps.length - 1 ? (language === 'ar' ? 'إنهاء الجولة' : 'Finish') : (language === 'ar' ? 'التالي' : 'Next')}</span>
               {currentStep < steps.length - 1 && <i className={`fas fa-chevron-${isRtl ? 'left' : 'right'} text-[10px]`}></i>}

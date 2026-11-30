@@ -53,6 +53,14 @@ const App: React.FC = () => {
       const saved = localStorage.getItem('lahja_config');
       const parsed = saved ? JSON.parse(saved) : null;
       const initialVoice = (parsed && parsed.voice && ['Kore', 'Puck'].includes(parsed.voice)) ? parsed.voice : 'Puck';
+      // الهوية الجديدة تعتمد الأبيض كأساس: نعيد ضبط السمة مرة واحدة للمستخدمين الحاليين،
+      // ثم يبقى اختيار المستخدم محفوظاً كما هو.
+      try {
+        if (parsed && localStorage.getItem('lahja_ui_theme_v2') !== 'true') {
+          parsed.theme = 'light';
+        }
+        localStorage.setItem('lahja_ui_theme_v2', 'true');
+      } catch (e) {}
       const baseConfig = parsed ? {
         ...parsed,
         activeContextId: undefined,
@@ -65,7 +73,7 @@ const App: React.FC = () => {
         ttsEnabled: true,
         voice: 'Puck',
         speechSpeed: 1.0,
-        theme: 'dark',
+        theme: 'light',
         mode: 'vision',
         language: 'ar',
         contextScope: 'all',
@@ -93,7 +101,7 @@ const App: React.FC = () => {
         ttsEnabled: true,
         voice: 'Puck',
         speechSpeed: 1.0,
-        theme: 'dark',
+        theme: 'light',
         mode: 'vision' as const,
         language: 'ar',
         activeContextId: undefined,
@@ -599,6 +607,23 @@ const App: React.FC = () => {
     document.documentElement.dir = config.language === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = config.language;
   }, [config]);
+
+  // حفظ الجلسة محلياً: المحادثة الحالية، ومحادثات الزائر (غير المسجل) حتى لا تضيع عند تحديث الصفحة
+  useEffect(() => {
+    try {
+      if (currentId) localStorage.setItem('lahja_current_id', currentId);
+      else localStorage.removeItem('lahja_current_id');
+    } catch (e) {}
+  }, [currentId]);
+
+  useEffect(() => {
+    if (!authLoaded || user) return;
+    try {
+      localStorage.setItem('lahja_conversations', JSON.stringify(conversations.slice(0, 50)));
+    } catch (e) {
+      console.warn('Local conversation save skipped (storage limit):', e);
+    }
+  }, [conversations, user, authLoaded]);
 
   // Sync conversations with Firestore
   useEffect(() => {
@@ -1207,7 +1232,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-white dark:bg-zinc-950 transition-colors duration-500">
+    <div className="flex h-full w-full overflow-hidden bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-500">
       <Toast toasts={toasts} onRemove={removeToast} />
       
       <ModernDialog 
@@ -1274,31 +1299,51 @@ const App: React.FC = () => {
       />
 
       <main className="flex-1 flex flex-col min-w-0 relative">
-        <header className="h-20 lg:h-24 border-b border-zinc-200 dark:border-white/5 flex items-center justify-between px-6 lg:px-10 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-2xl z-20">
-          <div className="flex items-center gap-4">
+        <header className="h-16 lg:h-[72px] shrink-0 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-xl z-20">
+          <div className="flex items-center gap-3 min-w-0">
             <button 
               onClick={() => setIsSidebarOpen(true)} 
-              className="lg:hidden w-11 h-11 flex items-center justify-center text-zinc-500 dark:text-zinc-400 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-all"
+              aria-label={isRtl ? 'فتح القائمة' : 'Open menu'}
+              className="lg:hidden w-11 h-11 flex items-center justify-center text-zinc-600 dark:text-zinc-300 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-900"
             >
-              <i className="fas fa-bars-staggered text-xl"></i>
+              <i className="fas fa-bars-staggered text-lg"></i>
             </button>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center shrink-0">
+                <img src="logo.png" className="w-5 h-5 object-contain brightness-0 invert" alt="" />
+              </div>
+              <div className="hidden sm:flex flex-col leading-tight min-w-0">
+                <span className="font-display font-extrabold text-base text-emerald-950 dark:text-white truncate">{isRtl ? 'مُحصّل' : 'Mohassil'}</span>
+                <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 truncate">
+                  {isLiveActive
+                    ? (isRtl ? `مكالمة جارية · ${liveElapsed}` : `Live call · ${liveElapsed}`)
+                    : (isRtl ? 'جاهز لبدء المحادثة' : 'Ready to start')}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div id="app-mode-selectors" className="flex items-center bg-zinc-100 dark:bg-zinc-900 p-1.5 rounded-[22px] border border-zinc-200 dark:border-white/5 overflow-x-auto no-scrollbar">
+          <div id="app-mode-selectors" className="flex items-center bg-zinc-100 dark:bg-zinc-900 p-1 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-x-auto no-scrollbar">
             <button 
               onClick={() => setAppMode('vision')}
               title={t.visionMode}
-              className={`w-10 h-10 rounded-[16px] text-xs font-black transition-all flex items-center justify-center shrink-0 ${config.mode === 'vision' ? 'bg-white dark:bg-emerald-500 text-emerald-600 dark:text-white shadow-md' : 'text-zinc-500'}`}
+              aria-label={t.visionMode}
+              aria-pressed={config.mode === 'vision'}
+              className={`h-9 px-3.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 shrink-0 ${config.mode === 'vision' ? 'bg-white dark:bg-emerald-600 text-emerald-700 dark:text-white shadow-sm' : 'text-zinc-500 hover:text-emerald-700 dark:hover:text-emerald-400'}`}
             >
-              <i className="fas fa-eye text-sm"></i>
+              <span className="relative flex">
+                <i className="fas fa-eye text-sm"></i>
+                {isLiveActive && <span className="absolute -top-1 -end-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-zinc-900"></span>}
+              </span>
+              <span className="hidden md:inline">{t.visionMode}</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {guestSecondsLeft !== null && (
               <div 
                 title={config.language === 'ar' ? 'جلسة تجريبية (نصف ساعة - 30 دقيقة)' : 'Guest Session (30-minute limit)'}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/10 dark:bg-red-500/20 text-red-500 dark:text-red-400 border border-red-500/20 text-xs font-mono font-bold ${guestSecondsLeft <= 30 ? 'animate-pulse' : ''}`}
+                className={`flex items-center gap-1.5 h-9 px-2.5 rounded-xl text-xs font-mono font-bold border ${guestSecondsLeft <= 120 ? 'bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/20' : 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20'} ${guestSecondsLeft <= 30 ? 'animate-pulse' : ''}`}
               >
                 <i className="fas fa-hourglass-half text-[10px]"></i>
                 <span className="tracking-wide">
@@ -1310,16 +1355,19 @@ const App: React.FC = () => {
               id="btn-theme-toggle"
               onClick={() => handleUpdateConfig({ theme: config.theme === 'dark' ? 'light' : 'dark' })} 
               title={config.theme === 'dark' ? (isRtl ? 'التبديل إلى الوضع النهاري' : 'Switch to Light Mode') : (isRtl ? 'التبديل إلى الوضع الليلي' : 'Switch to Dark Mode')}
-              className="w-11 h-11 flex items-center justify-center text-zinc-500 dark:text-zinc-400 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-emerald-500 transition-all"
+              aria-label={config.theme === 'dark' ? (isRtl ? 'التبديل إلى الوضع النهاري' : 'Switch to Light Mode') : (isRtl ? 'التبديل إلى الوضع الليلي' : 'Switch to Dark Mode')}
+              className="w-11 h-11 flex items-center justify-center text-zinc-600 dark:text-zinc-300 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-emerald-700"
             >
-              <i className={`fas ${config.theme === 'dark' ? 'fa-sun text-amber-400' : 'fa-moon text-indigo-500'} text-xl`}></i>
+              <i className={`fas ${config.theme === 'dark' ? 'fa-sun' : 'fa-moon'} text-lg`}></i>
             </button>
             <button 
               id="btn-settings"
               onClick={() => setIsSettingsOpen(true)} 
-              className="w-11 h-11 flex items-center justify-center text-zinc-500 dark:text-zinc-400 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-emerald-500 transition-all"
+              title={isRtl ? 'الإعدادات' : 'Settings'}
+              aria-label={isRtl ? 'الإعدادات' : 'Settings'}
+              className="w-11 h-11 flex items-center justify-center text-zinc-600 dark:text-zinc-300 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-emerald-700"
             >
-              <i className="fas fa-sliders text-xl"></i>
+              <i className="fas fa-sliders text-lg"></i>
             </button>
           </div>
         </header>

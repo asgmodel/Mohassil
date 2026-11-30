@@ -28,7 +28,7 @@ const LiveMicButton: React.FC<LiveMicButtonProps> = ({ isRecording, onClick, dis
             ${isLarge ? 'w-24 h-24 lg:w-28 lg:h-28 rounded-[2.5rem]' : 'w-11 h-11 rounded-full'}
             ${isRecording 
               ? 'bg-red-500 text-white shadow-[0_0_50px_rgba(239,68,68,0.4)] scale-110' 
-              : 'bg-emerald-500 text-white shadow-[0_0_40px_rgba(16,185,129,0.2)] hover:scale-105 active:scale-95'}
+              : 'bg-emerald-500 text-white shadow-[0_0_40px_rgba(31,148,115,0.2)] hover:scale-105 active:scale-95'}
             ${disabled ? 'opacity-50 grayscale cursor-not-allowed shadow-none' : ''}
           `}
         >

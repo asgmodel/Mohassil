@@ -199,7 +199,7 @@ email: targetEmail,
               </div>
 
               <div className="space-y-4">
-                <button type="submit" disabled={isLoading || verificationCode.some(c => !c)} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-black py-5 rounded-[22px] shadow-xl shadow-emerald-500/20 transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-3">
+                <button type="submit" disabled={isLoading || verificationCode.some(c => !c)} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-5 rounded-[22px] shadow-xl shadow-emerald-500/20 transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-3">
                   {isLoading ? <i className="fas fa-spinner fa-spin"></i> : t.confirmCode}
                 </button>
 
@@ -248,7 +248,7 @@ email: targetEmail,
                 <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="w-full bg-slate-100 dark:bg-white/5 border-2 border-transparent focus:border-emerald-500/30 rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 dark:text-white outline-none transition-all" />
               </div>
 
-              <button type="submit" disabled={isLoading} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-black py-5 rounded-[24px] shadow-2xl shadow-emerald-500/30 transition-all active:scale-[0.98] disabled:opacity-70 mt-2 flex items-center justify-center gap-3">
+              <button type="submit" disabled={isLoading} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-5 rounded-[24px] shadow-2xl shadow-emerald-500/30 transition-all active:scale-[0.98] disabled:opacity-70 mt-2 flex items-center justify-center gap-3">
                 {isLoading ? <i className="fas fa-spinner fa-spin text-lg"></i> : (
                   <>
                     <span>{step === 'login' ? t.loginPlatform : t.sendVerify}</span>
