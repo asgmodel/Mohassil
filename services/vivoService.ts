@@ -63,6 +63,14 @@ export class ProactiveGoogleGenAIAdapter extends GoogleGenAIAdapter {
     this.initialDirective = directive;
   }
 
+  /**
+   * عند استعادة جلسة محفوظة لا يجب أن يرحّب النموذج من جديد،
+   * لذلك نعلّم التحية الافتتاحية كمُرسلة مسبقاً.
+   */
+  public suppressGreeting() {
+    this.proactiveTurnSent = true;
+  }
+
   public override async connect(context: any): Promise<void> {
     const originalOnOpen = context.callbacks.onOpen;
     const interceptedContext = {
@@ -136,7 +144,6 @@ export class ProactiveGoogleGenAIAdapter extends GoogleGenAIAdapter {
 
   public override async disconnect(): Promise<void> {
     this.activeSession = null;
-    this.proactiveTurnSent = false;
     await super.disconnect();
   }
 }
@@ -149,6 +156,8 @@ export class VivoService {
   private unsubscribeList: Array<() => void> = [];
   private currentStream: MediaStream | null = null;
   private proactiveAdapter: ProactiveGoogleGenAIAdapter | null = null;
+  // رقم تسلسلي لكل محاولة تشغيل: أي تشغيل أقدم يُلغى تلقائياً إذا بدأ تشغيل أحدث أو تم الإيقاف
+  private startGeneration = 0;
 
   constructor(options: VivoServiceOptions, callbacks: VivoServiceCallbacks = {}) {
     this.options = options;
@@ -352,8 +361,13 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
   /**
    * Initializes and starts the Vivo conversation session
    */
-  public async start(options: { restore?: boolean } = {}): Promise<void> {
-    await this.destroy();
+  public isStale(generation: number): boolean {
+    return generation !== this.startGeneration;
+  }
+
+  public async start(options: { restore?: boolean } = {}): Promise<boolean> {
+    await this.teardown();
+    const generation = ++this.startGeneration;
 
     const {
       language,
@@ -496,22 +510,40 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
     // Wire up events
     this.setupListeners();
 
+    const client = this.client;
+
     // Either restore persisted session or start fresh
-    if (options.restore && this.client.session.hasRecovery()) {
-      await this.client.session.restore();
-    } else {
-      await this.client.session.start();
+    let restored = false;
+    if (options.restore && client.session.hasRecovery()) {
+      // الجلسة المستعادة تكمل من حيث توقفت، بدون تحية جديدة
+      adapter.suppressGreeting();
+      try {
+        await client.session.restore();
+        restored = true;
+      } catch (restoreErr) {
+        console.warn('[VivoService] Session restore failed, starting a fresh session instead:', restoreErr);
+        if (this.isStale(generation) || this.client !== client) return false;
+        try { client.session.clearRecovery(); } catch {}
+      }
+    }
+
+    if (this.isStale(generation) || this.client !== client) return false;
+
+    if (!restored) {
+      await client.session.start();
+      if (this.isStale(generation) || this.client !== client) return false;
       // Trigger the model to speak first immediately upon call connection
       setTimeout(() => {
-        void this.triggerProactiveGreeting();
+        if (!this.isStale(generation)) void this.triggerProactiveGreeting();
       }, 250);
     }
 
-    const stream = this.client.getStream();
+    const stream = client.getStream();
     this.currentStream = stream;
     if (this.callbacks.onStreamReady) {
       this.callbacks.onStreamReady(stream);
     }
+    return true;
   }
 
   private setupListeners() {
@@ -645,7 +677,15 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
     }
   }
 
+  /**
+   * إيقاف كامل: يلغي أي تشغيل جارٍ ثم يحرر الموارد.
+   */
   public async destroy(): Promise<void> {
+    this.startGeneration++;
+    await this.teardown();
+  }
+
+  private async teardown(): Promise<void> {
     for (const unsub of this.unsubscribeList) {
       try { unsub(); } catch {}
     }

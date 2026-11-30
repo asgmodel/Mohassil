@@ -110,7 +110,7 @@ const ContactUs: React.FC<ContactUsProps> = ({ language }) => {
               </p>
               <button
                 onClick={() => setIsSubmitted(false)}
-                className="py-2.5 px-6 rounded-xl text-xs font-bold text-white bg-emerald-500 hover:bg-emerald-600 transition-all duration-200 active:scale-95 shadow-md shadow-emerald-500/10"
+                className="py-2.5 px-6 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-all duration-200 active:scale-95 shadow-md shadow-emerald-500/10"
               >
                 {isRtl ? 'إرسال رسالة أخرى' : 'Send Another Message'}
               </button>
@@ -218,7 +218,7 @@ const ContactUs: React.FC<ContactUsProps> = ({ language }) => {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full mt-2 py-3 px-4 rounded-xl text-xs font-black text-white bg-emerald-500 hover:bg-emerald-600 disabled:bg-emerald-500/50 transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/10 active:scale-95"
+                className="w-full mt-2 py-3 px-4 rounded-xl text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-500/50 transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/10 active:scale-95"
               >
                 {isSubmitting ? (
                   <>
@@ -288,7 +288,7 @@ const ContactUs: React.FC<ContactUsProps> = ({ language }) => {
               
               <a
                 href="mailto:support@lahjai.net"
-                className="py-2 px-3 rounded-xl text-[11px] font-black text-white bg-emerald-500 hover:bg-emerald-600 transition-all flex items-center justify-center gap-1.5 active:scale-95 shadow-md shadow-emerald-500/10"
+                className="py-2 px-3 rounded-xl text-[11px] font-black text-white bg-emerald-600 hover:bg-emerald-700 transition-all flex items-center justify-center gap-1.5 active:scale-95 shadow-md shadow-emerald-500/10"
               >
                 <i className="fas fa-paper-plane text-[9px]"></i>
                 <span>{isRtl ? 'مراسلة' : 'Email'}</span>
@@ -339,7 +339,7 @@ const ContactUs: React.FC<ContactUsProps> = ({ language }) => {
               
               <a
                 href="mailto:care@digitalintelligence.sa"
-                className="py-2 px-3 rounded-xl text-[11px] font-bold text-white bg-emerald-500 hover:bg-emerald-600 transition-all flex items-center justify-center gap-1.5 active:scale-95 shadow-md shadow-emerald-500/10"
+                className="py-2 px-3 rounded-xl text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-all flex items-center justify-center gap-1.5 active:scale-95 shadow-md shadow-emerald-500/10"
               >
                 <i className="fas fa-paper-plane text-[9px]"></i>
                 <span>{isRtl ? 'مراسلة' : 'Email'}</span>

@@ -1124,7 +1124,7 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                   <button
                     onClick={addSnippet}
                     disabled={isFetchingUrl}
-                    className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm active:scale-[0.99]"
+                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm active:scale-[0.99]"
                   >
                     {isFetchingUrl && <i className="fa-solid fa-spinner fa-spin"></i>}
                     {isFetchingUrl 
@@ -1453,7 +1453,7 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                       applySnippet(viewingSnippet.content || '');
                       setViewingSnippet(null);
                     }}
-                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-lg shadow-emerald-500/10"
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-lg shadow-emerald-500/10"
                   >
                     <i className="fa-solid fa-bolt"></i>
                     {isRtl ? 'تطبيق في المختبر' : 'Apply to Playground'}
@@ -1599,7 +1599,7 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                     <button
                       onClick={handleTestChat}
                       disabled={testLoading || !testMessage}
-                      className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2 rounded-lg font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-lg font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     >
                       {testLoading ? <i className="fa-solid fa-circle-notch fa-spin"></i> : <i className="fa-solid fa-paper-plane"></i>}
                       {isRtl ? 'إرسال الطلب' : 'Send Request'}
@@ -1650,7 +1650,7 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                     <button
                       onClick={handleTestTTS}
                       disabled={testLoading || !testMessage}
-                      className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2 rounded-lg font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-lg font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     >
                       {testLoading ? <i className="fa-solid fa-circle-notch fa-spin"></i> : <i className="fa-solid fa-wand-magic-sparkles"></i>}
                       {isRtl ? 'توليد الصوت' : 'Generate Audio'}
@@ -1690,7 +1690,7 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                     <button
                       onClick={handleTestSTT}
                       disabled={testLoading || !sttFile}
-                      className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2 rounded-lg font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-lg font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     >
                       {testLoading ? <i className="fa-solid fa-circle-notch fa-spin"></i> : <i className="fa-solid fa-file-audio"></i>}
                       {isRtl ? 'تفريغ الصوت' : 'Transcribe Audio'}
@@ -1725,7 +1725,7 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
                     <button
                       onClick={handleTestVideo}
                       disabled={testLoading || !testMessage}
-                      className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2 rounded-lg font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-lg font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     >
                       {testLoading ? <i className="fa-solid fa-circle-notch fa-spin"></i> : <i className="fa-solid fa-video"></i>}
                       {isRtl ? 'توليد الفيديو' : 'Generate Video'}
@@ -2026,7 +2026,7 @@ const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({ config, onUpdateCon
 
                   <button 
                     onClick={generateNewKey}
-                    className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 rounded-lg text-sm transition-all shadow-lg shadow-emerald-500/20 active:scale-[0.98]"
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-lg text-sm transition-all shadow-lg shadow-emerald-500/20 active:scale-[0.98]"
                   >
                     {t.generate}
                   </button>

@@ -509,7 +509,7 @@ const Settings: React.FC<SettingsProps> = ({
                   <button 
                     type="submit"
                     disabled={isCrawling}
-                    className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2"
+                    className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2"
                   >
                     <i className={`fas ${isCrawling ? 'fa-spinner fa-spin' : 'fa-robot'}`}></i>
                     {isCrawling 
@@ -732,7 +732,7 @@ const Settings: React.FC<SettingsProps> = ({
 
         {/* Footer */}
         <div className="p-4 border-t border-zinc-100 dark:border-white/5 bg-zinc-50 dark:bg-zinc-900 shrink-0">
-          <button onClick={onClose} className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-black shadow-lg shadow-emerald-500/20 active:scale-95 transition-all">{t.save}</button>
+          <button onClick={onClose} className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-lg shadow-emerald-500/20 active:scale-95 transition-all">{t.save}</button>
         </div>
       </div>
     </div>

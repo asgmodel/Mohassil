@@ -54,8 +54,8 @@ const Sidebar: React.FC<SidebarProps> = ({
       `}>
         <div className="p-6 border-b border-zinc-200 dark:border-white/5">
           <div className="flex items-center gap-4 mb-8">
-             <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/5 flex items-center justify-center shadow-2xl">
-                <img src="logo.png" className="w-8 h-8 object-contain" alt="Logo" />
+             <div className="w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-600/20">
+                <img src="logo.png" className="w-7 h-7 object-contain brightness-0 invert" alt="" />
              </div>
              <div>
                 <h2 className="text-lg font-black text-zinc-900 dark:text-white tracking-tight">{t.appName}</h2>
@@ -69,7 +69,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           <button 
             id="sidebar-new-chat"
             onClick={() => { onNewChat(); onSwitchMode('vision'); onClose(); }}
-            className="w-full flex items-center justify-center gap-3 bg-emerald-500 hover:bg-emerald-400 text-white font-black py-4 rounded-[20px] text-xs transition-all shadow-xl shadow-emerald-500/10 active:scale-[0.98]"
+            className="w-full flex items-center justify-center gap-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-4 rounded-[20px] text-xs transition-all shadow-xl shadow-emerald-500/10 active:scale-[0.98]"
           >
             <i className="fas fa-plus"></i>
             {isRtl ? 'جلسة جديدة' : t.newChat}

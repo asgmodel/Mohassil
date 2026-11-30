@@ -5,41 +5,64 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="theme-color" content="#FFFFFF">
     <title>محصل | مساعدك الذكي الاحترافي</title>
     <meta name="description" content="منصة ومساعد محصل الذكي لإدارة الأعمال، المحادثات، والخدمات التقنية باحترافية وتنسيق عالي." />
     <meta property="og:title" content="محصل" />
     <meta property="og:description" content="منصة ومساعد محصل الذكي لإدارة الأعمال، المحادثات، والخدمات التقنية باحترافية وتنسيق عالي." />
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
-      tailwind.config = {
-        darkMode: 'class',
-        theme: {
-          extend: {
-            fontFamily: {
-              sans: ['Cairo', 'Almarai', 'Readex Pro', 'Tajawal', 'Noto Sans Arabic', 'system-ui', '-apple-system', 'sans-serif'],
-              arabic: ['Cairo', 'Almarai', 'Readex Pro', 'Tajawal', 'Noto Sans Arabic', 'sans-serif'],
+      // نظام الألوان الموحّد: لون أساسي واحد (أخضر ممزوج) تُشتق منه كل الألوان الفرعية،
+      // ورماديات محايدة بلمسة خضراء خفيفة. يتم ربط كل أسماء الألوان المستخدمة في الكود بنفس اللوحة
+      // حتى يظهر التصميم متناسقاً بدون تعديل منطق المكونات.
+      (function () {
+        var brand = {
+          50: '#EEF8F4', 100: '#D5EFE5', 200: '#ABDECB', 300: '#78C7AB', 400: '#45AB8A',
+          500: '#1F9473', 600: '#157A5F', 700: '#12624E', 800: '#114F40', 900: '#0F4136', 950: '#072620'
+        };
+        var neutral = {
+          50: '#F7F9F8', 100: '#EEF2F0', 200: '#DDE4E1', 300: '#C3CDC9', 400: '#94A19C',
+          500: '#6B7873', 600: '#515D59', 700: '#3E4845', 800: '#29312F', 850: '#212826', 900: '#1A201E', 950: '#0E1312'
+        };
+        tailwind.config = {
+          darkMode: 'class',
+          theme: {
+            extend: {
+              colors: {
+                brand: brand,
+                emerald: brand, green: brand, teal: brand, cyan: brand, sky: brand,
+                blue: brand, indigo: brand, violet: brand, purple: brand,
+                zinc: neutral, gray: neutral, slate: neutral, neutral: neutral, stone: neutral
+              },
+              fontFamily: {
+                sans: ['Tajawal', 'Almarai', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+                arabic: ['Tajawal', 'Almarai', 'sans-serif'],
+                display: ['Almarai', 'Tajawal', 'sans-serif']
+              }
             }
           }
-        }
-      }
+        };
+      })();
     </script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://unpkg.com/swagger-ui-react/swagger-ui.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&family=Cairo:wght@300;400;500;600;700;800;900&family=Readex+Pro:wght@300;400;500;600;700&family=Tajawal:wght@300;400;500;700;800&family=Noto+Sans+Arabic:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&family=Tajawal:wght@300;400;500;700;800;900&display=swap" rel="stylesheet">
     <style>
       :root {
-        --brand-emerald: #10b981;
-        --bg-main: #fcfcfd;
-        --text-main: #18181b;
-        --border-main: rgba(0, 0, 0, 0.05);
+        --brand-emerald: #1F9473;
+        --brand: #157A5F;
+        --brand-soft: #EEF8F4;
+        --bg-main: #FFFFFF;
+        --text-main: #1A201E;
+        --border-main: #E3EBE7;
       }
       
       .dark {
-        --bg-main: #09090b;
-        --text-main: #f4f4f5;
+        --bg-main: #0E1312;
+        --text-main: #EEF2F0;
         --border-main: rgba(255, 255, 255, 0.05);
       }
 
@@ -54,10 +77,27 @@
       }
 
       html, body, input, textarea, button, select {
-        font-family: 'Cairo', 'Almarai', 'Readex Pro', 'Tajawal', 'Noto Sans Arabic', system-ui, -apple-system, sans-serif;
+        font-family: 'Tajawal', 'Almarai', system-ui, -apple-system, 'Segoe UI', sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         text-rendering: optimizeLegibility;
+      }
+
+      /* العناوين والنصوص البارزة بخط المراعي */
+      h1, h2, h3, h4, .font-black, .font-extrabold, .font-display {
+        font-family: 'Almarai', 'Tajawal', system-ui, sans-serif;
+        letter-spacing: 0 !important;
+      }
+
+      ::selection { background: rgba(31, 148, 115, 0.18); }
+
+      :focus-visible {
+        outline: 2px solid var(--brand-emerald);
+        outline-offset: 2px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
       }
 
       body {
@@ -75,13 +115,13 @@
         background: transparent;
       }
       .custom-scrollbar::-webkit-scrollbar-thumb {
-        background: rgba(16, 185, 129, 0.15);
+        background: rgba(31, 148, 115, 0.15);
         border-radius: 20px;
         border: 2px solid transparent;
         background-clip: content-box;
       }
       .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-        background: rgba(16, 185, 129, 0.3);
+        background: rgba(31, 148, 115, 0.3);
         background-clip: content-box;
       }
       
@@ -107,15 +147,15 @@
       
       .dark .mesh-bg {
         background-image: 
-          radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.1) 0px, transparent 50%),
-          radial-gradient(at 100% 100%, rgba(16, 185, 129, 0.05) 0px, transparent 50%);
+          radial-gradient(at 0% 0%, rgba(31, 148, 115, 0.1) 0px, transparent 50%),
+          radial-gradient(at 100% 100%, rgba(31, 148, 115, 0.05) 0px, transparent 50%);
         opacity: 1;
       }
       
       .light .mesh-bg {
         background-image: 
-          radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.05) 0px, transparent 50%),
-          radial-gradient(at 100% 100%, rgba(59, 130, 246, 0.03) 0px, transparent 50%);
+          radial-gradient(at 0% 0%, rgba(31, 148, 115, 0.05) 0px, transparent 50%),
+          radial-gradient(at 100% 100%, rgba(31, 148, 115, 0.03) 0px, transparent 50%);
       }
 
       @keyframes pulse-ring {

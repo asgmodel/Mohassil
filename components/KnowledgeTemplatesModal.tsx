@@ -1806,7 +1806,7 @@ ${waiverData.conditions}
               type="button"
               disabled={isSaving}
               onClick={handleSave}
-              className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white text-xs font-black transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 disabled:opacity-50"
+              className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-black transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {isSaving ? (
                 <span>{isRtl ? 'جاري الحفظ...' : 'Saving...'}</span>

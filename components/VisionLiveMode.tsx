@@ -379,6 +379,30 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
   const currentSessionIdRef = useRef<string | null>(null);
   const lastSavedElapsedRef = useRef<number>(0);
 
+  // معرّف الجلسة المملوكة لهذا المتصفح: يسمح بإعادة استلام القفل بعد تحديث الصفحة
+  // أو عند تشغيلين متزامنين من نفس الجهاز بدلاً من رفضها كجلسة على "جهاز آخر".
+  const OWNED_SESSION_KEY = 'lahja_owned_session_id';
+  const readOwnedSessionId = (): string | null => {
+    try { return localStorage.getItem(OWNED_SESSION_KEY); } catch { return null; }
+  };
+  const writeOwnedSessionId = (id: string | null) => {
+    try {
+      if (id) localStorage.setItem(OWNED_SESSION_KEY, id);
+      else localStorage.removeItem(OWNED_SESSION_KEY);
+    } catch {}
+  };
+
+  const hasVivoRecovery = (): boolean => {
+    try {
+      return Boolean(
+        document.cookie.includes('vivo_session_recovery=') ||
+        localStorage.getItem('modellahja:vivo:session-recovery')
+      );
+    } catch {
+      return false;
+    }
+  };
+
   const checkAndRegisterSessionInFirestore = async (userId: string): Promise<{ sessionId: string, accumulatedElapsed: number } | null> => {
     try {
       const sessionDocRef = doc(db, 'active_sessions', userId);
@@ -404,7 +428,9 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
       if (docSnap.exists()) {
         const data = docSnap.data();
         if (data) {
-          if (data.isActive === true) {
+          const ownedId = readOwnedSessionId();
+          const isOwnedByThisBrowser = Boolean(ownedId && data.sessionId === ownedId);
+          if (data.isActive === true && !isOwnedByThisBrowser) {
             const updatedAtMillis = data.updatedAt?.toMillis ? data.updatedAt.toMillis() : (data.updatedAt instanceof Date ? data.updatedAt.getTime() : 0);
             const diffSeconds = (now - updatedAtMillis) / 1000;
             
@@ -419,6 +445,7 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
       }
       
       const newSessionId = 'session_' + Math.random().toString(36).substring(2, 11);
+      writeOwnedSessionId(newSessionId);
       await setDoc(sessionDocRef, {
         isActive: true,
         sessionId: newSessionId,
@@ -464,6 +491,8 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
   
   // Recording State
   const [isRecording, setIsRecording] = useState(false);
+  const isRecordingRef = useRef(false);
+  useEffect(() => { isRecordingRef.current = isRecording; }, [isRecording]);
   const [recordingTime, setRecordingTime] = useState(0);
   const [showGallery, setShowGallery] = useState(false);
   const [showKnowledgeModal, setShowKnowledgeModal] = useState(false);
@@ -527,6 +556,8 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
   const vivoServiceRef = useRef<VivoService | null>(null);
   const [useVivoEngine, setUseVivoEngine] = useState<boolean>(true);
   const [vivoStatus, setVivoStatus] = useState<string>('idle');
+  const vivoStatusRef = useRef<string>('idle');
+  useEffect(() => { vivoStatusRef.current = vivoStatus; }, [vivoStatus]);
   const [vivoTurnTaking, setVivoTurnTaking] = useState<'balanced' | 'speaker' | 'listener'>('balanced');
   const [vivoKeyPassMatch, setVivoKeyPassMatch] = useState<{ key: string; text: string; at: number } | null>(null);
   const [hasRecoverySession, setHasRecoverySession] = useState<boolean>(false);
@@ -546,13 +577,7 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
 
   // Check for restorable Vivo session on load
   useEffect(() => {
-    try {
-      const hasRec = Boolean(
-        document.cookie.includes('vivo_session_recovery=') ||
-        localStorage.getItem('modellahja:vivo:session-recovery')
-      );
-      setHasRecoverySession(hasRec);
-    } catch {}
+    setHasRecoverySession(hasVivoRecovery());
   }, [isActive]);
 
   const handleTurnTakingChange = useCallback((priority: 'balanced' | 'speaker' | 'listener') => {
@@ -856,7 +881,10 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
       setIsOnline(true);
       setError(null);
       if (shouldBeActiveRef.current) {
-         startSession();
+        const vs = vivoStatusRef.current;
+        // إذا كان محرك Vivo ما زال قائماً فهو يعيد الاتصال تلقائياً ويرسل ما تم تخزينه أثناء الانقطاع
+        if (vivoServiceRef.current && vs !== 'error' && vs !== 'ended') return;
+        startSession({ restore: hasVivoRecovery() });
       }
     };
     const handleOffline = () => {
@@ -960,7 +988,7 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
       setTimeout(() => {
         if (isComponentMounted.current) {
           setError(language === 'ar' ? "جاري استعادة الجلسة والاتصال.." : "Restoring active session..");
-          startSession();
+          startSession({ restore: hasVivoRecovery() });
         }
       }, 1000); 
     }
@@ -1073,7 +1101,7 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
                  if (!ctx) return;
                  ctx.fillStyle = '#050505';
                  ctx.fillRect(0, 0, 1280, 720);
-                 ctx.fillStyle = '#10b981';
+                 ctx.fillStyle = '#1F9473';
                  ctx.font = 'bold 40px sans-serif';
                  ctx.textAlign = 'center';
                  ctx.fillText('LAHJA AI - VISION MODE (AUDIO ONLY)', 640, 360);
@@ -1252,7 +1280,9 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
         try { speechRecognitionRef.current.abort(); } catch (e) {}
         speechRecognitionRef.current = null;
       }
-      if (isRecording) stopRecording();
+      if (isRecordingRef.current && mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try { mediaRecorderRef.current.stop(); } catch (e) {}
+      }
       setIsActive(false);
       shouldBeActiveRef.current = false;
       setStatus('idle');
@@ -1363,12 +1393,47 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
       }
       currentSessionIdRef.current = null;
       setCurrentSessionId(null);
+      writeOwnedSessionId(null);
     } catch (err) {
       console.warn("stopSession clean shutdown warning:", err);
     } finally {
       isEndingCallRef.current = false;
     }
-  }, [isRecording, stopCamera]);
+  }, [stopCamera]);
+
+  /**
+   * تعليق الجلسة عند إغلاق الصفحة أو تحديثها: نحرر الكاميرا والمايك والاتصال،
+   * لكن نُبقي بيانات الاستمرارية (حالة الجلسة، المدة، استرداد Vivo، ملكية القفل)
+   * حتى تُستأنف المكالمة تلقائياً من حيث توقفت عند العودة.
+   */
+  const suspendSessionForPageExit = useCallback(() => {
+    try {
+      if (!shouldBeActiveRef.current) return;
+      sessionCounterRef.current++;
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
+      }
+      if (vivoServiceRef.current) {
+        try {
+          const vStream = vivoServiceRef.current.getStream();
+          vStream?.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+        } catch (e) {}
+        vivoServiceRef.current.destroy().catch(() => {});
+        vivoServiceRef.current = null;
+      }
+      if (sessionRef.current) {
+        try { sessionRef.current.close(); } catch (e) {}
+        sessionRef.current = null;
+      }
+      try {
+        localStorage.setItem('lahja_voice_session_active', 'true');
+        document.cookie = "lahja_live_active=true; path=/; max-age=3600";
+      } catch (e) {}
+    } catch (e) {
+      console.warn("suspendSessionForPageExit warning:", e);
+    }
+  }, []);
 
   const triggerCallTermination = useCallback((source: 'assistant' | 'user' | 'keypass' | 'manual', phrase?: string) => {
     // If autoEndCallEnabled is false, NEVER allow automatic disconnection from AI, speech, or KeyPass!
@@ -1485,7 +1550,7 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
             isActive: true,
             sessionId: currentSessionId,
             updatedAt: serverTimestamp()
-          });
+          }, { merge: true });
         } catch (e) {
           console.error("Heartbeat update failed:", e);
         }
@@ -1679,24 +1744,37 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
     initCamera(selectedDeviceId);
   }, [selectedDeviceId, initCamera]);
 
+  // مراجع ثابتة لدوال الإيقاف حتى لا يُعاد تسجيل هذا التأثير عند كل تغيير في الحالة
+  // (سابقاً كان بدء التسجيل يغيّر مرجع stopSession فيُنهي المكالمة دون قصد).
+  const stopSessionRef = useRef(stopSession);
+  const stopCameraRef = useRef(stopCamera);
+  const suspendSessionRef = useRef(suspendSessionForPageExit);
+  useEffect(() => {
+    stopSessionRef.current = stopSession;
+    stopCameraRef.current = stopCamera;
+    suspendSessionRef.current = suspendSessionForPageExit;
+  }, [stopSession, stopCamera, suspendSessionForPageExit]);
+
   useEffect(() => {
     isComponentMounted.current = true;
+    let pageExiting = false;
     const handlePageExit = () => {
-      stopSession();
-      stopCamera();
+      if (pageExiting) return;
+      pageExiting = true;
+      suspendSessionRef.current();
+      stopCameraRef.current();
     };
-    window.addEventListener('beforeunload', handlePageExit);
     window.addEventListener('pagehide', handlePageExit);
 
     return () => {
       isComponentMounted.current = false;
-      window.removeEventListener('beforeunload', handlePageExit);
       window.removeEventListener('pagehide', handlePageExit);
+      if (pageExiting) return;
       console.log("VisionLiveMode unmounting: stopping live session and camera completely.");
-      stopSession();
-      stopCamera();
+      stopSessionRef.current();
+      stopCameraRef.current();
     };
-  }, [stopSession, stopCamera]);
+  }, []);
 
   useEffect(() => {
     if (videoRef.current && currentStreamRef.current) {
@@ -1714,6 +1792,8 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
       if (currentUser && !currentSessionIdRef.current) {
         setStatus('connecting');
         const sessionLockData = await checkAndRegisterSessionInFirestore(currentUser.uid);
+        // تم بدء محاولة أحدث أثناء الانتظار: نتركها تكمل بدلاً من تشغيل جلستين
+        if (sessionId !== sessionCounterRef.current) return;
         if (!sessionLockData) {
           setStatus('idle');
           setIsActive(false);
@@ -1748,9 +1828,10 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
 
       const cleanKey = apiKey.trim().replace(/[^\x00-\x7F]/g, "");
 
-      if ('wakeLock' in navigator) {
+      if ('wakeLock' in navigator && !wakeLockRef.current) {
         try { wakeLockRef.current = await (navigator as any).wakeLock.request('screen'); } catch (e) {}
       }
+      if (sessionId !== sessionCounterRef.current) return;
 
       // -------------------------------------------------------------
       // PRIMARY: VIVO Realtime Voice & Video SDK (@modellahja/vivo v1.6.0)
@@ -1758,9 +1839,11 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
       if (useVivoEngine) {
         try {
           if (vivoServiceRef.current) {
-            await vivoServiceRef.current.destroy();
+            const previous = vivoServiceRef.current;
             vivoServiceRef.current = null;
+            await previous.destroy();
           }
+          if (sessionId !== sessionCounterRef.current) return;
 
           const vivo = new VivoService({
             apiKey: cleanKey,
@@ -1886,12 +1969,21 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
           });
 
           vivoServiceRef.current = vivo;
-          await vivo.start({ restore: sessionOptions?.restore });
+          const started = await vivo.start({ restore: sessionOptions?.restore });
+
+          // أُلغيت هذه المحاولة (إيقاف أو تشغيل أحدث): نحرر مواردها دون أي تأثير على الجلسة الحالية
+          if (!started || sessionId !== sessionCounterRef.current || vivoServiceRef.current !== vivo) {
+            if (vivoServiceRef.current !== vivo) {
+              vivo.destroy().catch(() => {});
+            }
+            return;
+          }
+          setHasRecoverySession(true);
 
           // Ensure model speaks first immediately upon start
           if (!sessionOptions?.restore) {
             setTimeout(() => {
-              vivo.triggerProactiveGreeting().catch(() => {});
+              if (sessionId === sessionCounterRef.current) vivo.triggerProactiveGreeting().catch(() => {});
             }, 300);
           }
 
@@ -1905,6 +1997,20 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
           }
           return;
         } catch (vivoErr: any) {
+          if (sessionId !== sessionCounterRef.current || !shouldBeActiveRef.current) {
+            // المحاولة أُلغيت أثناء التشغيل؛ لا ننتقل للاتصال البديل حتى لا تتداخل جلستان
+            if (vivoServiceRef.current) {
+              const stale = vivoServiceRef.current;
+              if (sessionId === sessionCounterRef.current) vivoServiceRef.current = null;
+              if (sessionId === sessionCounterRef.current) stale.destroy().catch(() => {});
+            }
+            return;
+          }
+          if (vivoServiceRef.current) {
+            const failed = vivoServiceRef.current;
+            vivoServiceRef.current = null;
+            failed.destroy().catch(() => {});
+          }
           console.warn("Vivo start encountered error, falling back to direct connection:", vivoErr);
           // Fall back gracefully to direct connection
         }
@@ -2099,7 +2205,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                     ctx.fillRect(0, 0, 480, 270);
                     
                     // Draw logo or text
-                    ctx.fillStyle = '#10b981'; // Emerald
+                    ctx.fillStyle = '#1F9473'; // Emerald
                     ctx.font = 'bold 24px sans-serif';
                     ctx.textAlign = 'center';
                     ctx.fillText('LAHJA AI', 240, 120);
@@ -2113,7 +2219,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                     ctx.fillText(language === 'ar' ? 'الكاميرا غير متوفرة' : 'CAMERA UNAVAILABLE', 240, 170);
                     
                     // Add some "tech" lines
-                    ctx.strokeStyle = 'rgba(16, 185, 129, 0.1)';
+                    ctx.strokeStyle = 'rgba(31, 148, 115, 0.1)';
                     ctx.lineWidth = 1;
                     ctx.beginPath();
                     ctx.moveTo(0, 135); ctx.lineTo(480, 135);
@@ -2351,6 +2457,18 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
     if (!isActive || !shouldBeActiveRef.current) return;
 
     const watchdogInterval = setInterval(() => {
+      // محرك Vivo يدير إعادة الاتصال وحفظ الجلسة بنفسه؛ إعادة التشغيل القسرية هنا
+      // كانت تقطع المكالمة وتفقد السياق عند صمت المستخدم. نتدخل فقط إذا توقف المحرك فعلاً.
+      if (vivoServiceRef.current) {
+        const vs = vivoStatusRef.current;
+        if ((vs === 'error' || vs === 'ended') && shouldBeActiveRef.current && !isEndingCallRef.current) {
+          console.warn(`Watchdog: Vivo engine is ${vs}; restoring session...`);
+          if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+          reconnectTimeoutRef.current = setTimeout(() => { startSession({ restore: hasVivoRecovery() }); }, 800);
+        }
+        lastActivityRef.current = Date.now();
+        return;
+      }
       const now = Date.now();
       const timeSinceLastActivity = now - lastActivityRef.current;
       const timeInCurrentStatus = now - lastStatusChangeRef.current;
@@ -2411,7 +2529,14 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
   }, [isActive, language]);
 
   // Dynamically restart live session when configuration changes to apply immediately without refresh
+  const configEffectReadyRef = useRef(false);
   useEffect(() => {
+    // أول تشغيل عند التحميل ليس "تغيير إعدادات": الاستئناف التلقائي يتولى ذلك،
+    // وتشغيله هنا كان يسبب تشغيلين متزامنين للجلسة.
+    if (!configEffectReadyRef.current) {
+      configEffectReadyRef.current = true;
+      return;
+    }
     if (isActive) {
       console.log("Config changed (dialect/voice/language/context). Restarting live session to apply changes instantly...");
       isChangingConfigRef.current = true;
@@ -2497,7 +2622,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowAddKnowledgeModal(true)}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-md"
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-md"
                 >
                   <i className="fa-solid fa-plus text-[10px]"></i>
                   <span>{language === 'ar' ? 'إضافة معرفة' : 'Add Knowledge'}</span>
@@ -2691,7 +2816,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
               </span>
               <button
                 onClick={() => setShowKnowledgeModal(false)}
-                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs transition-all shadow-md"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all shadow-md"
               >
                 {language === 'ar' ? 'تم واعتماد' : 'Done & Apply'}
               </button>
@@ -2816,7 +2941,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                 <button
                   type="submit"
                   disabled={!addTitle.trim() && !addContent.trim()}
-                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-lg shadow-emerald-500/20"
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-lg shadow-emerald-500/20"
                 >
                   <i className="fa-solid fa-check text-xs"></i>
                   <span>{language === 'ar' ? 'حفظ وتفعيل في الموديل فوراً' : 'Save & Activate Now'}</span>
@@ -2896,7 +3021,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                     <div className="absolute bottom-8 right-8 w-16 h-16 border-b-2 border-r-2 border-emerald-500/50 rounded-br-2xl"></div>
                     
                     <div 
-                        className="absolute left-0 right-0 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent shadow-[0_0_10px_rgba(16,185,129,0.5)] transition-all ease-linear"
+                        className="absolute left-0 right-0 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent shadow-[0_0_10px_rgba(31,148,115,0.5)] transition-all ease-linear"
                         style={{ top: `${scanLinePos}%`, opacity: isActive ? 0.6 : 0 }}
                     ></div>
 
@@ -2924,7 +3049,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                           const factor = 1 - (Math.abs(3 - i) * 0.2);
                           const variableHeight = botAudioLevel > 5 ? Math.max(8, 8 + (botAudioLevel * 0.5 * factor)) : 4; 
                           return (
-                             <div key={i} className={`w-1.5 rounded-full transition-all duration-75 ${botAudioLevel > 5 ? 'bg-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.4)]' : 'bg-white/10'}`} style={{ height: `${variableHeight}px` }}></div>
+                             <div key={i} className={`w-1.5 rounded-full transition-all duration-75 ${botAudioLevel > 5 ? 'bg-emerald-500 shadow-[0_0_15px_rgba(31,148,115,0.4)]' : 'bg-white/10'}`} style={{ height: `${variableHeight}px` }}></div>
                           );
                        })}
                     </div>
@@ -3038,7 +3163,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                   aria-label={language === 'ar' ? 'مصادر المعرفة (تحديد واحد فقط - راديو)' : 'Knowledge Sources (Single Selection - Radio)'}
                   className={`w-full max-w-[180px] xs:max-w-[220px] sm:max-w-md md:max-w-xl backdrop-blur-2xl rounded-xl sm:rounded-2xl p-1.5 sm:p-3 flex flex-col gap-1 sm:gap-2 shadow-2xl select-none transition-all duration-300 border ${
                     activeSnippets.length > 0 
-                      ? 'bg-zinc-950/90 border-emerald-500/35 shadow-[0_0_20px_rgba(16,185,129,0.08)]' 
+                      ? 'bg-zinc-950/90 border-emerald-500/35 shadow-[0_0_20px_rgba(31,148,115,0.08)]' 
                       : 'bg-zinc-950/85 border-white/10'
                   }`}
                 >
@@ -3092,7 +3217,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                           onClick={() => toggleSnippetSelection(snippet.id)}
                           className={`w-full text-start px-1.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl flex items-center justify-between gap-1 sm:gap-2 transition-all duration-200 cursor-pointer select-none border min-w-0 ${
                             isSelected
-                              ? 'bg-emerald-950/60 border-emerald-500/50 text-white shadow-[0_0_8px_rgba(16,185,129,0.15)] ring-1 ring-emerald-500/30'
+                              ? 'bg-emerald-950/60 border-emerald-500/50 text-white shadow-[0_0_8px_rgba(31,148,115,0.15)] ring-1 ring-emerald-500/30'
                               : 'bg-zinc-900/70 hover:bg-zinc-800/80 border-white/10 text-zinc-400 hover:text-zinc-200'
                           }`}
                           title={

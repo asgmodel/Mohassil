@@ -66,7 +66,7 @@
 .markdown-body blockquote {
   padding: 0.25rem 1rem;
   color: #6a737d;
-  border-right: 0.25rem solid #10b981;
+  border-right: 0.25rem solid #1F9473;
   border-left: none;
   margin-bottom: 1rem;
   line-height: 1.8;
@@ -74,5 +74,5 @@
 
 .dark .markdown-body blockquote {
   color: #a1a1aa;
-  border-right-color: #059669;
+  border-right-color: #157A5F;
 }
