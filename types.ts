@@ -45,6 +45,7 @@ export interface AppConfig {
   voice: string;
   speechSpeed: number;
   theme: 'light' | 'dark';
+  colorTheme?: import('./themes').ColorTheme;
   mode: AppMode;
   language: Language;
   apiKey?: string;

@@ -7,6 +7,8 @@ import Settings from './components/Settings';
 import LiveFloatingOverlay from './components/LiveFloatingOverlay';
 import ModernDialog from './components/ModernDialog';
 import EntryScreen from './components/EntryScreen';
+import ThemePicker from './components/ThemePicker';
+import { applyColorTheme, isColorTheme, DEFAULT_COLOR_THEME } from './themes';
 import Toast, { ToastType } from './components/Toast';
 import { WalkthroughTour } from './components/WalkthroughTour';
 import { Conversation, Message, AppConfig, Attachment, AppMode, User, ContextSnippet } from './types';
@@ -604,9 +606,13 @@ const App: React.FC = () => {
       document.documentElement.classList.add('light');
       document.documentElement.classList.remove('dark');
     }
+    applyColorTheme(isColorTheme(config.colorTheme) ? config.colorTheme : DEFAULT_COLOR_THEME, config.theme === 'dark');
     document.documentElement.dir = config.language === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = config.language;
   }, [config]);
+
+  const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
+  const activeColorTheme = isColorTheme(config.colorTheme) ? config.colorTheme : DEFAULT_COLOR_THEME;
 
   // حفظ الجلسة محلياً: المحادثة الحالية، ومحادثات الزائر (غير المسجل) حتى لا تضيع عند تحديث الصفحة
   useEffect(() => {
@@ -1225,6 +1231,8 @@ const App: React.FC = () => {
         }} 
         language={config.language} 
         theme={config.theme}
+        colorTheme={activeColorTheme}
+        onChangeColorTheme={(colorTheme) => handleUpdateConfig({ colorTheme })}
         onToggleTheme={() => handleUpdateConfig({ theme: config.theme === 'dark' ? 'light' : 'dark' })}
         onToggleLanguage={() => handleUpdateConfig({ language: config.language === 'ar' ? 'en' : 'ar' })}
       />
@@ -1351,15 +1359,34 @@ const App: React.FC = () => {
                 </span>
               </div>
             )}
-            <button 
-              id="btn-theme-toggle"
-              onClick={() => handleUpdateConfig({ theme: config.theme === 'dark' ? 'light' : 'dark' })} 
-              title={config.theme === 'dark' ? (isRtl ? 'التبديل إلى الوضع النهاري' : 'Switch to Light Mode') : (isRtl ? 'التبديل إلى الوضع الليلي' : 'Switch to Dark Mode')}
-              aria-label={config.theme === 'dark' ? (isRtl ? 'التبديل إلى الوضع النهاري' : 'Switch to Light Mode') : (isRtl ? 'التبديل إلى الوضع الليلي' : 'Switch to Dark Mode')}
-              className="w-11 h-11 flex items-center justify-center text-zinc-600 dark:text-zinc-300 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-emerald-700"
-            >
-              <i className={`fas ${config.theme === 'dark' ? 'fa-sun' : 'fa-moon'} text-lg`}></i>
-            </button>
+            <div className="relative">
+              <button 
+                id="btn-theme-toggle"
+                onClick={() => setIsThemeMenuOpen((v) => !v)}
+                aria-expanded={isThemeMenuOpen}
+                aria-haspopup="dialog"
+                title={isRtl ? 'الثيم والمظهر' : 'Theme & appearance'}
+                aria-label={isRtl ? 'الثيم والمظهر' : 'Theme & appearance'}
+                className={`w-11 h-11 flex items-center justify-center rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-900 ${isThemeMenuOpen ? 'bg-zinc-100 dark:bg-zinc-900 text-emerald-600' : 'text-zinc-600 dark:text-zinc-300 hover:text-emerald-600'}`}
+              >
+                <i className="fas fa-palette text-lg"></i>
+              </button>
+              {isThemeMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setIsThemeMenuOpen(false)} aria-hidden="true"></div>
+                  <div role="dialog" aria-label={isRtl ? 'الثيم والمظهر' : 'Theme & appearance'} className="absolute top-full mt-2 end-0 z-50 w-[19rem] p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xl shadow-zinc-900/10">
+                    <p className="text-sm font-bold text-zinc-900 dark:text-white mb-3">{isRtl ? 'المظهر' : 'Appearance'}</p>
+                    <ThemePicker
+                      value={activeColorTheme}
+                      onChange={(colorTheme) => handleUpdateConfig({ colorTheme })}
+                      isDark={config.theme === 'dark'}
+                      onToggleDark={() => handleUpdateConfig({ theme: config.theme === 'dark' ? 'light' : 'dark' })}
+                      language={config.language}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
             <button 
               id="btn-settings"
               onClick={() => setIsSettingsOpen(true)} 

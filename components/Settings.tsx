@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import ThemePicker from './ThemePicker';
+import { isColorTheme, DEFAULT_COLOR_THEME } from '../themes';
 import { Dialect, AppConfig, Language, ContextSnippet, User } from '../types';
 import { DIALECTS, VOICES, TRANSLATIONS } from '../constants';
 import { generateAudio } from '../services/geminiService';
@@ -286,30 +288,21 @@ const Settings: React.FC<SettingsProps> = ({
         <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar bg-white dark:bg-zinc-900">
           {activeTab === 'general' && (
             <>
-              {/* Theme Toggle */}
+              {/* المظهر: الثيم والوضع */}
               <div className="space-y-3">
-                <h3 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">{t.theme}</h3>
-                <div className="flex p-1 bg-zinc-100 dark:bg-zinc-800 rounded-2xl border border-zinc-200 dark:border-white/5">
-                  <button 
-                    onClick={() => onUpdate({ theme: 'light' })}
-                    className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-black transition-all ${config.theme === 'light' ? 'bg-white text-emerald-600 shadow-sm' : 'text-zinc-500'}`}
-                  >
-                    <i className="fas fa-sun"></i>
-                    {isRtl ? 'نهاري' : 'Light'}
-                  </button>
-                  <button 
-                    onClick={() => onUpdate({ theme: 'dark' })}
-                    className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-black transition-all ${config.theme === 'dark' ? 'bg-zinc-700 text-white shadow-sm' : 'text-zinc-500'}`}
-                  >
-                    <i className="fas fa-moon"></i>
-                    {isRtl ? 'ليلي' : 'Dark'}
-                  </button>
-                </div>
+                <h3 className="text-xs font-bold text-zinc-500">{isRtl ? 'المظهر' : 'Appearance'}</h3>
+                <ThemePicker
+                  value={isColorTheme(config.colorTheme) ? config.colorTheme : DEFAULT_COLOR_THEME}
+                  onChange={(colorTheme) => onUpdate({ colorTheme })}
+                  isDark={config.theme === 'dark'}
+                  onToggleDark={() => onUpdate({ theme: config.theme === 'dark' ? 'light' : 'dark' })}
+                  language={config.language}
+                />
               </div>
 
               {/* Dialect */}
               <div id="settings-dialects" className="space-y-3">
-                <h3 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">{t.dialect}</h3>
+                <h3 className="text-xs font-bold text-zinc-500">{t.dialect}</h3>
                 <div className="grid grid-cols-2 gap-2">
                   {DIALECTS.map((d) => (
                     <button
@@ -325,7 +318,7 @@ const Settings: React.FC<SettingsProps> = ({
 
               {/* Voices */}
               <div id="settings-voices" className="space-y-3">
-                <h3 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">{t.voice}</h3>
+                <h3 className="text-xs font-bold text-zinc-500">{t.voice}</h3>
                 <div className="grid grid-cols-2 gap-2">
                   {VOICES.map((v) => (
                     <button
@@ -344,7 +337,7 @@ const Settings: React.FC<SettingsProps> = ({
 
               {/* Call Termination & KeyPass Triggers Control */}
               <div id="settings-call-termination" className="space-y-3">
-                <h3 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest flex items-center justify-between">
+                <h3 className="text-xs font-bold text-zinc-500 flex items-center justify-between">
                   <span>{isRtl ? 'التحكم في إنهاء المكالمة ومحفزات KeyPass' : 'Call Termination & KeyPass Triggers'}</span>
                   <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${
                     config.autoEndCallEnabled 
@@ -556,7 +549,7 @@ const Settings: React.FC<SettingsProps> = ({
               {/* Snippets List */}
               <div id="settings-sources" className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">{isRtl ? 'مصادر المعرفة الحالية' : 'Active Knowledge Sources'}</h3>
+                  <h3 className="text-xs font-bold text-zinc-500">{isRtl ? 'مصادر المعرفة الحالية' : 'Active Knowledge Sources'}</h3>
                   {contextSnippets.length > 0 && (
                     <button 
                       onClick={handleClearCache}

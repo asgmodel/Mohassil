@@ -13,18 +13,16 @@
     <meta property="og:description" content="منصة ومساعد محصل الذكي لإدارة الأعمال، المحادثات، والخدمات التقنية باحترافية وتنسيق عالي." />
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
-      // نظام الألوان الموحّد: لون أساسي واحد (أخضر ممزوج) تُشتق منه كل الألوان الفرعية،
-      // ورماديات محايدة بلمسة خضراء خفيفة. يتم ربط كل أسماء الألوان المستخدمة في الكود بنفس اللوحة
-      // حتى يظهر التصميم متناسقاً بدون تعديل منطق المكونات.
+      // نظام الثيمات: كل ثيم يعرّف لوناً أساسياً واحداً (--b-*) ورماديات متناسقة معه (--n-*).
+      // كل أسماء الألوان المستخدمة في الكود مربوطة بهذه المتغيرات، فيتغير الموقع كاملاً بتغيير الثيم.
       (function () {
-        var brand = {
-          50: '#EEF8F4', 100: '#D5EFE5', 200: '#ABDECB', 300: '#78C7AB', 400: '#45AB8A',
-          500: '#1F9473', 600: '#157A5F', 700: '#12624E', 800: '#114F40', 900: '#0F4136', 950: '#072620'
-        };
-        var neutral = {
-          50: '#F7F9F8', 100: '#EEF2F0', 200: '#DDE4E1', 300: '#C3CDC9', 400: '#94A19C',
-          500: '#6B7873', 600: '#515D59', 700: '#3E4845', 800: '#29312F', 850: '#212826', 900: '#1A201E', 950: '#0E1312'
-        };
+        function scale(prefix, steps) {
+          var out = {};
+          steps.forEach(function (st) { out[st] = 'rgb(var(--' + prefix + '-' + st + ') / <alpha-value>)'; });
+          return out;
+        }
+        var brand = scale('b', ['50','100','200','300','400','500','600','700','800','900','950']);
+        var neutral = scale('n', ['50','100','200','300','400','500','600','700','800','850','900','950']);
         tailwind.config = {
           darkMode: 'class',
           theme: {
@@ -36,34 +34,71 @@
                 zinc: neutral, gray: neutral, slate: neutral, neutral: neutral, stone: neutral
               },
               fontFamily: {
-                sans: ['Tajawal', 'Almarai', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-                arabic: ['Tajawal', 'Almarai', 'sans-serif'],
-                display: ['Almarai', 'Tajawal', 'sans-serif']
+                sans: ['Tajawal', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+                arabic: ['Tajawal', 'sans-serif'],
+                display: ['Tajawal', 'sans-serif']
               }
             }
           }
         };
       })();
     </script>
+    <script>
+      // تطبيق الثيم والوضع الليلي قبل أول رسم لتفادي وميض الألوان
+      (function () {
+        try {
+          var cfg = JSON.parse(localStorage.getItem('lahja_config') || '{}');
+          var allowed = ['emerald', 'ocean', 'sand', 'plum', 'graphite'];
+          var theme = allowed.indexOf(cfg.colorTheme) >= 0 ? cfg.colorTheme : 'emerald';
+          document.documentElement.setAttribute('data-theme', theme);
+          if (cfg.theme === 'dark' && localStorage.getItem('lahja_ui_theme_v2') === 'true') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'emerald');
+        }
+      })();
+    </script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://unpkg.com/swagger-ui-react/swagger-ui.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&family=Tajawal:wght@300;400;500;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;800;900&display=swap" rel="stylesheet">
     <style>
-      :root {
-        --brand-emerald: #1F9473;
-        --brand: #157A5F;
-        --brand-soft: #EEF8F4;
-        --bg-main: #FFFFFF;
-        --text-main: #1A201E;
-        --border-main: #E3EBE7;
+      :root, html[data-theme="emerald"] {
+        --b-50: 238 248 244; --b-100: 213 239 229; --b-200: 171 222 203; --b-300: 120 199 171; --b-400: 69 171 138; --b-500: 31 148 115; --b-600: 21 122 95; --b-700: 18 98 78; --b-800: 17 79 64; --b-900: 15 65 54; --b-950: 7 38 32;
+        --n-50: 247 249 248; --n-100: 238 242 240; --n-200: 221 228 225; --n-300: 195 205 201; --n-400: 148 161 156; --n-500: 107 120 115; --n-600: 81 93 89; --n-700: 62 72 69; --n-800: 41 49 47; --n-850: 33 40 38; --n-900: 26 32 30; --n-950: 14 19 18;
       }
-      
+      html[data-theme="ocean"] {
+        --b-50: 238 244 251; --b-100: 214 228 245; --b-200: 173 200 235; --b-300: 125 166 221; --b-400: 76 130 203; --b-500: 44 102 180; --b-600: 31 81 153; --b-700: 27 66 124; --b-800: 25 56 101; --b-900: 23 47 83; --b-950: 13 27 51;
+        --n-50: 247 248 250; --n-100: 239 241 245; --n-200: 222 226 234; --n-300: 197 204 216; --n-400: 149 158 175; --n-500: 107 116 133; --n-600: 81 89 105; --n-700: 62 69 82; --n-800: 40 46 56; --n-850: 32 37 46; --n-900: 25 29 37; --n-950: 13 16 22;
+      }
+      html[data-theme="sand"] {
+        --b-50: 251 247 239; --b-100: 244 235 215; --b-200: 232 213 173; --b-300: 217 185 126; --b-400: 201 155 82; --b-500: 176 127 54; --b-600: 148 103 42; --b-700: 119 81 36; --b-800: 95 65 33; --b-900: 78 55 30; --b-950: 44 30 15;
+        --n-50: 250 249 247; --n-100: 243 241 237; --n-200: 229 225 218; --n-300: 207 201 191; --n-400: 163 155 143; --n-500: 120 113 102; --n-600: 92 86 77; --n-700: 71 66 59; --n-800: 46 43 38; --n-850: 37 34 30; --n-900: 29 27 24; --n-950: 16 15 13;
+      }
+      html[data-theme="plum"] {
+        --b-50: 248 242 248; --b-100: 239 224 239; --b-200: 221 191 221; --b-300: 197 147 198; --b-400: 168 102 170; --b-500: 140 74 143; --b-600: 115 59 118; --b-700: 94 49 97; --b-800: 77 42 79; --b-900: 63 36 65; --b-950: 37 19 38;
+        --n-50: 249 248 249; --n-100: 242 240 242; --n-200: 227 223 228; --n-300: 204 198 205; --n-400: 158 151 160; --n-500: 115 108 117; --n-600: 88 82 90; --n-700: 68 63 70; --n-800: 44 40 45; --n-850: 36 33 37; --n-900: 28 26 29; --n-950: 15 14 16;
+      }
+      html[data-theme="graphite"] {
+        --b-50: 245 246 247; --b-100: 232 234 237; --b-200: 209 213 219; --b-300: 175 182 192; --b-400: 128 137 150; --b-500: 88 98 112; --b-600: 55 65 81; --b-700: 45 52 65; --b-800: 35 41 51; --b-900: 26 31 39; --b-950: 15 18 23;
+        --n-50: 248 248 249; --n-100: 241 242 244; --n-200: 226 228 232; --n-300: 203 206 212; --n-400: 156 161 170; --n-500: 113 118 128; --n-600: 86 91 100; --n-700: 66 70 78; --n-800: 42 45 51; --n-850: 34 36 41; --n-900: 26 28 32; --n-950: 14 15 18;
+      }
+
+      :root {
+        --brand-emerald: rgb(var(--b-500));
+        --brand: rgb(var(--b-600));
+        --brand-soft: rgb(var(--b-50));
+        --bg-main: #FFFFFF;
+        --text-main: rgb(var(--n-900));
+        --border-main: rgb(var(--n-200));
+      }
+
       .dark {
-        --bg-main: #0E1312;
-        --text-main: #EEF2F0;
-        --border-main: rgba(255, 255, 255, 0.05);
+        --bg-main: rgb(var(--n-950));
+        --text-main: rgb(var(--n-100));
+        --border-main: rgba(255, 255, 255, 0.06);
       }
 
       html {
@@ -77,19 +112,21 @@
       }
 
       html, body, input, textarea, button, select {
-        font-family: 'Tajawal', 'Almarai', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-family: 'Tajawal', system-ui, -apple-system, 'Segoe UI', sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         text-rendering: optimizeLegibility;
       }
 
-      /* العناوين والنصوص البارزة بخط المراعي */
-      h1, h2, h3, h4, .font-black, .font-extrabold, .font-display {
-        font-family: 'Almarai', 'Tajawal', system-ui, sans-serif;
-        letter-spacing: 0 !important;
+      /* خط واحد للموقع كاملاً: تجوال. وإلغاء تباعد الحروف لأنه يفكك الحروف العربية */
+      h1, h2, h3, h4, .font-display {
+        font-family: 'Tajawal', system-ui, sans-serif;
       }
+      [class*="tracking-"] { letter-spacing: 0 !important; }
+      .font-black { font-weight: 800; }
+      html[dir="ltr"] .uppercase { letter-spacing: 0.02em !important; }
 
-      ::selection { background: rgba(31, 148, 115, 0.18); }
+      ::selection { background: rgb(var(--b-500) / 0.18); }
 
       :focus-visible {
         outline: 2px solid var(--brand-emerald);
@@ -115,13 +152,13 @@
         background: transparent;
       }
       .custom-scrollbar::-webkit-scrollbar-thumb {
-        background: rgba(31, 148, 115, 0.15);
+        background: rgb(var(--b-500) / 0.15);
         border-radius: 20px;
         border: 2px solid transparent;
         background-clip: content-box;
       }
       .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-        background: rgba(31, 148, 115, 0.3);
+        background: rgb(var(--b-500) / 0.3);
         background-clip: content-box;
       }
       
@@ -147,15 +184,15 @@
       
       .dark .mesh-bg {
         background-image: 
-          radial-gradient(at 0% 0%, rgba(31, 148, 115, 0.1) 0px, transparent 50%),
-          radial-gradient(at 100% 100%, rgba(31, 148, 115, 0.05) 0px, transparent 50%);
+          radial-gradient(at 0% 0%, rgb(var(--b-500) / 0.1) 0px, transparent 50%),
+          radial-gradient(at 100% 100%, rgb(var(--b-500) / 0.05) 0px, transparent 50%);
         opacity: 1;
       }
       
       .light .mesh-bg {
         background-image: 
-          radial-gradient(at 0% 0%, rgba(31, 148, 115, 0.05) 0px, transparent 50%),
-          radial-gradient(at 100% 100%, rgba(31, 148, 115, 0.03) 0px, transparent 50%);
+          radial-gradient(at 0% 0%, rgb(var(--b-500) / 0.05) 0px, transparent 50%),
+          radial-gradient(at 100% 100%, rgb(var(--b-500) / 0.03) 0px, transparent 50%);
       }
 
       @keyframes pulse-ring {
