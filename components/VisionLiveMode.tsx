@@ -1,5 +1,6 @@
 
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
+import { brandRgba } from '../themes';
 import { GoogleGenAI, LiveServerMessage, Modality } from '@google/genai';
 import { Language, Dialect, ContextSnippet, User, AppConfig } from '../types';
 import { getSystemInstruction } from '../constants';
@@ -1101,7 +1102,7 @@ const VisionLiveMode: React.FC<VisionLiveModeProps> = ({
                  if (!ctx) return;
                  ctx.fillStyle = '#050505';
                  ctx.fillRect(0, 0, 1280, 720);
-                 ctx.fillStyle = '#1F9473';
+                 ctx.fillStyle = brandRgba(1);
                  ctx.font = 'bold 40px sans-serif';
                  ctx.textAlign = 'center';
                  ctx.fillText('LAHJA AI - VISION MODE (AUDIO ONLY)', 640, 360);
@@ -2205,7 +2206,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                     ctx.fillRect(0, 0, 480, 270);
                     
                     // Draw logo or text
-                    ctx.fillStyle = '#1F9473'; // Emerald
+                    ctx.fillStyle = brandRgba(1); // Emerald
                     ctx.font = 'bold 24px sans-serif';
                     ctx.textAlign = 'center';
                     ctx.fillText('LAHJA AI', 240, 120);
@@ -2219,7 +2220,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                     ctx.fillText(language === 'ar' ? 'الكاميرا غير متوفرة' : 'CAMERA UNAVAILABLE', 240, 170);
                     
                     // Add some "tech" lines
-                    ctx.strokeStyle = 'rgba(31, 148, 115, 0.1)';
+                    ctx.strokeStyle = brandRgba(0.1);
                     ctx.lineWidth = 1;
                     ctx.beginPath();
                     ctx.moveTo(0, 135); ctx.lineTo(480, 135);
@@ -2709,7 +2710,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                           onClick={deselectAllSnippets}
                           className="text-zinc-400 hover:text-rose-400 text-[10px] font-bold transition-colors"
                         >
-                          {language === 'ar' ? 'إلغاء التحديد (الوضع الطبيعي)' : 'Deselect (Natural Mode)'}
+                          {language === 'ar' ? 'إلغاء التحديد' : 'Deselect'}
                         </button>
                       )}
                     </div>
@@ -2736,7 +2737,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                               toggleSnippetSelection(snippet.id);
                             }}
                             className="mt-1 shrink-0"
-                            title={isSelected ? (language === 'ar' ? 'إلغاء التحديد' : 'Deselect') : (language === 'ar' ? 'تحديد هذا المصدر حصراً (راديو)' : 'Select this source')}
+                            title={isSelected ? (language === 'ar' ? 'إلغاء التحديد' : 'Deselect') : (language === 'ar' ? 'تحديد المصدر' : 'Select source')}
                           >
                             <div className={`w-4 h-4 rounded-full flex items-center justify-center border transition-all ${
                               isSelected 
@@ -2768,7 +2769,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                               )}
                               {isSelected ? (
                                 <span className="text-[8px] font-extrabold px-1.5 py-0.2 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                                  {language === 'ar' ? 'مفعّل في الموديل' : 'Active in Model'}
+                                  {language === 'ar' ? 'مفعّل' : 'Active'}
                                 </span>
                               ) : (
                                 <span className="text-[8px] font-bold px-1.5 py-0.2 rounded-md bg-zinc-800 text-zinc-400 border border-white/5">
@@ -2818,7 +2819,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                 onClick={() => setShowKnowledgeModal(false)}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all shadow-md"
               >
-                {language === 'ar' ? 'تم واعتماد' : 'Done & Apply'}
+                {language === 'ar' ? 'تم' : 'Done'}
               </button>
             </div>
           </div>
@@ -2837,10 +2838,10 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-white">
-                    {language === 'ar' ? 'إضافة مستودع معرفة للبث المباشر' : 'Add Knowledge to Live Stream'}
+                    {language === 'ar' ? 'إضافة معرفة' : 'Add knowledge'}
                   </h3>
                   <p className="text-[10px] text-zinc-400">
-                    {language === 'ar' ? 'سيتم ربطها وتفعيلها فوراً في إجابات وتفكير الموديل' : 'Will be immediately linked and fed into the live model'}
+                    {language === 'ar' ? 'تُفعّل فوراً في المكالمة' : 'Active immediately in the call'}
                   </p>
                 </div>
               </div>
@@ -2861,7 +2862,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
               <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-zinc-950/60 rounded-2xl border border-white/5">
                 <div className="flex items-center gap-2 text-emerald-300 text-xs font-bold">
                   <i className="fa-solid fa-file-lines text-amber-400 text-sm"></i>
-                  <span>{language === 'ar' ? 'إضافة نص / مستند معرفي' : 'Text / Document Knowledge'}</span>
+                  <span>{language === 'ar' ? 'نص أو مستند' : 'Text or document'}</span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <button
@@ -2874,7 +2875,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                     title={language === 'ar' ? 'إدراج قالب مطالبة مالية فارغ منسق' : 'Insert financial claim template'}
                   >
                     <i className="fa-solid fa-file-invoice-dollar text-amber-400"></i>
-                    <span>{language === 'ar' ? '📄 قالب مطالبة' : 'Claim Template'}</span>
+                    <span>{language === 'ar' ? 'قالب مطالبة' : 'Claim template'}</span>
                   </button>
                   <button
                     type="button"
@@ -2886,7 +2887,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                     title={language === 'ar' ? 'إدراج مثال مطالبة معتمد ومكتمل للتعديل عليه' : 'Insert completed claim example'}
                   >
                     <i className="fa-solid fa-stamp text-emerald-400"></i>
-                    <span>{language === 'ar' ? '✨ مثال معتمد' : 'Filled Example'}</span>
+                    <span>{language === 'ar' ? 'مثال' : 'Example'}</span>
                   </button>
                 </div>
               </div>
@@ -2894,13 +2895,13 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
               {/* Title Input */}
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-zinc-300">
-                  {language === 'ar' ? 'عنوان المعرفة:' : 'Knowledge Title:'}
+                  {language === 'ar' ? 'العنوان' : 'Title'}
                 </label>
                 <input
                   type="text"
                   value={addTitle}
                   onChange={(e) => setAddTitle(e.target.value)}
-                  placeholder={language === 'ar' ? 'مثال: سياسة العمل، أسعار الباقات، معلومات المنتج' : 'e.g. Work Policy, Product FAQ'}
+                  placeholder={language === 'ar' ? 'مثال: أسعار الباقات' : 'e.g. Pricing'}
                   className="w-full bg-zinc-950/70 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500/60 transition-all placeholder:text-zinc-600"
                 />
               </div>
@@ -2908,7 +2909,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
               {/* Content Textarea */}
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-zinc-300 flex items-center justify-between">
-                  <span>{language === 'ar' ? 'محتوى المعرفة (المعلومات التي سيعتمد عليها الموديل):' : 'Knowledge Content:'}</span>
+                  <span>{language === 'ar' ? 'المحتوى' : 'Content'}</span>
                   {addContent && (
                     <span className="text-[9px] text-zinc-500 font-mono">{addContent.length} {language === 'ar' ? 'حرف' : 'chars'}</span>
                   )}
@@ -2917,7 +2918,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                   rows={4}
                   value={addContent}
                   onChange={(e) => setAddContent(e.target.value)}
-                  placeholder={language === 'ar' ? 'اكتب أو الصق التفاصيل والبيانات هنا...' : 'Type or paste content here...'}
+                  placeholder={language === 'ar' ? 'اكتب أو الصق المحتوى…' : 'Type or paste content…'}
                   className="w-full bg-zinc-950/70 border border-white/10 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-emerald-500/60 transition-all placeholder:text-zinc-600 leading-relaxed resize-none"
                 />
               </div>
@@ -2944,7 +2945,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-lg shadow-emerald-500/20"
                 >
                   <i className="fa-solid fa-check text-xs"></i>
-                  <span>{language === 'ar' ? 'حفظ وتفعيل في الموديل فوراً' : 'Save & Activate Now'}</span>
+                  <span>{language === 'ar' ? 'حفظ وتفعيل' : 'Save & activate'}</span>
                 </button>
               </div>
             </form>
@@ -3005,7 +3006,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                       </div>
                       <div className="px-4 py-1.5 bg-black/50 backdrop-blur-md border border-white/10 rounded-full">
                          <span className="text-[10px] font-black text-white/60 tracking-[0.2em] uppercase">
-                            {language === 'ar' ? 'الكاميرا غير متوفرة - وضع الرؤية الافتراضي' : 'CAMERA UNAVAILABLE - DEFAULT VISION MODE'}
+                            {language === 'ar' ? 'الكاميرا غير متاحة' : 'Camera unavailable'}
                          </span>
                       </div>
                    </div>
@@ -3021,7 +3022,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                     <div className="absolute bottom-8 right-8 w-16 h-16 border-b-2 border-r-2 border-emerald-500/50 rounded-br-2xl"></div>
                     
                     <div 
-                        className="absolute left-0 right-0 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent shadow-[0_0_10px_rgba(31,148,115,0.5)] transition-all ease-linear"
+                        className="absolute left-0 right-0 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent shadow-[0_0_10px_rgb(var(--b-500)/0.5)] transition-all ease-linear"
                         style={{ top: `${scanLinePos}%`, opacity: isActive ? 0.6 : 0 }}
                     ></div>
 
@@ -3049,12 +3050,12 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                           const factor = 1 - (Math.abs(3 - i) * 0.2);
                           const variableHeight = botAudioLevel > 5 ? Math.max(8, 8 + (botAudioLevel * 0.5 * factor)) : 4; 
                           return (
-                             <div key={i} className={`w-1.5 rounded-full transition-all duration-75 ${botAudioLevel > 5 ? 'bg-emerald-500 shadow-[0_0_15px_rgba(31,148,115,0.4)]' : 'bg-white/10'}`} style={{ height: `${variableHeight}px` }}></div>
+                             <div key={i} className={`w-1.5 rounded-full transition-all duration-75 ${botAudioLevel > 5 ? 'bg-emerald-500 shadow-[0_0_15px_rgb(var(--b-500)/0.4)]' : 'bg-white/10'}`} style={{ height: `${variableHeight}px` }}></div>
                           );
                        })}
                     </div>
                  </div>
-                 <div className="mt-8 text-white/40 text-[10px] font-black tracking-[0.3em] uppercase">{language === 'ar' ? 'وضع الصوت' : 'AUDIO MODE'}</div>
+                 <div className="mt-8 text-white/40 text-[10px] font-black tracking-[0.3em] uppercase">{language === 'ar' ? 'وضع الصوت' : 'Audio mode'}</div>
               </div>
             )}
           </div>
@@ -3071,7 +3072,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
              <div className="mt-12 text-center relative z-20">
                 <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border border-white/5 bg-white/5 backdrop-blur-md`}>
                    <div className={`w-1.5 h-1.5 rounded-full ${status === 'speaking' ? 'bg-emerald-500 animate-pulse' : 'bg-blue-500'}`}></div>
-                   <span className="text-[10px] font-black tracking-[0.2em] text-white/50 uppercase">{status === 'speaking' ? (language === 'ar' ? 'يتحدث' : 'SPEAKING') : (language === 'ar' ? 'يستمع' : 'LISTENING')}</span>
+                   <span className="text-[10px] font-black tracking-[0.2em] text-white/50 uppercase">{status === 'speaking' ? (language === 'ar' ? 'يتحدث' : 'Speaking') : (language === 'ar' ? 'يستمع' : 'Listening')}</span>
                 </div>
              </div>
           </div>
@@ -3089,7 +3090,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                 <button
                   id="btn-toggle-metrics"
                   onClick={() => setShowMetrics(prev => !prev)}
-                  title={showMetrics ? (language === 'ar' ? 'إخفاء المؤشرات والعدادات' : 'Hide Indicators') : (language === 'ar' ? 'إظهار المؤشرات والعدادات' : 'Show Indicators')}
+                  title={showMetrics ? (language === 'ar' ? 'إخفاء المؤشرات' : 'Hide metrics') : (language === 'ar' ? 'إظهار المؤشرات' : 'Show metrics')}
                   className={`w-9 h-9 rounded-2xl flex items-center justify-center transition-all duration-300 shadow-lg border backdrop-blur-xl shrink-0 ${
                     showMetrics 
                       ? 'bg-emerald-500/25 text-emerald-400 border-emerald-500/40 ring-2 ring-emerald-500/20' 
@@ -3103,10 +3104,10 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                 <div className={`bg-black/30 backdrop-blur-xl border border-white/10 px-4 py-2 rounded-2xl items-center gap-2.5 shadow-lg ${showMetrics ? 'flex animate-in fade-in zoom-in-95 duration-200' : 'hidden'}`}>
                    <div className={`w-2 h-2 rounded-full ${isActive ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`}></div>
                    <span className="text-[10px] font-black text-white/90 uppercase tracking-widest">
-                      {language === 'ar' ? 'مباشر • مُحصّل' : 'LIVE • MOHASSIL'}
+                      {language === 'ar' ? 'مباشر' : 'Live'}
                       {isAudioOnly && (
                         <span className="ml-2 text-emerald-500/80 border-l border-white/10 pl-2">
-                          {language === 'ar' ? 'صوت فقط' : 'AUDIO ONLY'}
+                          {language === 'ar' ? 'صوت فقط' : 'Audio only'}
                         </span>
                       )}
                    </span>
@@ -3128,13 +3129,13 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                 <div className={`bg-zinc-900/80 backdrop-blur-xl border border-white/10 px-4 py-2 rounded-2xl items-center gap-2 shadow-lg ${showMetrics ? 'flex animate-in fade-in zoom-in-95 duration-200' : 'hidden'}`}>
                    <h3 className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5 font-sans">
                      <i className="fa-solid fa-headset text-cyan-400"></i>
-                     <span>{language === 'ar' ? 'عداد الاستماع:' : 'Listening Timer:'}</span>
+                     <span>{language === 'ar' ? 'استماع' : 'Listening'}</span>
                    </h3>
                    <input 
                      type="text" 
                      id="LAHJA.C.ID.SESSION" 
                      readOnly 
-                     className="bg-transparent text-[11px] font-extrabold text-[#00E5FF] font-mono text-center focus:outline-none w-12 border border-white/10 rounded px-1"
+                     className="bg-transparent text-[11px] font-extrabold text-emerald-300 font-mono text-center focus:outline-none w-12 border border-white/10 rounded px-1"
                      value={formatMmSs(silenceCount)}
                    />
                 </div>
@@ -3142,13 +3143,13 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                 <div className={`bg-zinc-900/80 backdrop-blur-xl border border-white/10 px-4 py-2 rounded-2xl items-center gap-2 shadow-lg ${showMetrics ? 'flex animate-in fade-in zoom-in-95 duration-200' : 'hidden'}`}>
                    <h3 className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5 font-sans">
                      <i className={`fa-solid fa-microphone text-rose-400 ${status === 'speaking' ? 'animate-pulse' : ''}`}></i>
-                     <span>{language === 'ar' ? 'عداد التحدث:' : 'Speaking Timer:'}</span>
+                     <span>{language === 'ar' ? 'تحدث' : 'Speaking'}</span>
                    </h3>
                    <input 
                      type="text" 
                      id="LAHJA.C.ID.SPEAKING" 
                      readOnly 
-                     className="bg-transparent text-[11px] font-extrabold text-[#FF4081] font-mono text-center focus:outline-none w-12 border border-white/10 rounded px-1"
+                     className="bg-transparent text-[11px] font-extrabold text-emerald-400 font-mono text-center focus:outline-none w-12 border border-white/10 rounded px-1"
                      value={formatMmSs(speakingCount)}
                    />
                 </div>
@@ -3160,10 +3161,10 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                 <div 
                   id="live-knowledge-display"
                   role="radiogroup"
-                  aria-label={language === 'ar' ? 'مصادر المعرفة (تحديد واحد فقط - راديو)' : 'Knowledge Sources (Single Selection - Radio)'}
+                  aria-label={language === 'ar' ? 'مصادر المعرفة' : 'Knowledge sources'}
                   className={`w-full max-w-[180px] xs:max-w-[220px] sm:max-w-md md:max-w-xl backdrop-blur-2xl rounded-xl sm:rounded-2xl p-1.5 sm:p-3 flex flex-col gap-1 sm:gap-2 shadow-2xl select-none transition-all duration-300 border ${
                     activeSnippets.length > 0 
-                      ? 'bg-zinc-950/90 border-emerald-500/35 shadow-[0_0_20px_rgba(31,148,115,0.08)]' 
+                      ? 'bg-zinc-950/90 border-emerald-500/35 shadow-[0_0_20px_rgb(var(--b-500)/0.08)]' 
                       : 'bg-zinc-950/85 border-white/10'
                   }`}
                 >
@@ -3173,8 +3174,8 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                       <div 
                         className="relative flex items-center justify-center shrink-0"
                         title={activeSnippets.length > 0 
-                          ? (language === 'ar' ? 'وضع التقييد بالمعرفة (محدد حصراً)' : 'Strict Knowledge Mode')
-                          : (language === 'ar' ? 'وضع التحدث العام (بدون خصخصة)' : 'General Conversation Mode')}
+                          ? (language === 'ar' ? 'مقيّد بالمعرفة' : 'Knowledge only')
+                          : (language === 'ar' ? 'محادثة عامة' : 'General')}
                       >
                         <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full absolute ${activeSnippets.length > 0 ? 'bg-emerald-400 animate-ping' : 'bg-zinc-600'}`}></span>
                         <div className={`w-5 h-5 sm:w-6 sm:h-6 rounded-md sm:rounded-lg flex items-center justify-center relative border ${
@@ -3195,7 +3196,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                         type="button"
                         onClick={() => setShowAddKnowledgeModal(true)}
                         className="text-[7px] sm:text-[8px] font-extrabold px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md sm:rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 flex items-center gap-1 transition cursor-pointer"
-                        title={language === 'ar' ? 'إضافة معرفة جديدة وتحديدها حصراً' : 'Add new knowledge and select'}
+                        title={language === 'ar' ? 'إضافة معرفة' : 'Add knowledge'}
                       >
                         <i className="fa-solid fa-plus text-emerald-400 text-[7px] sm:text-[8px]"></i>
                         <span className="hidden xs:inline">{language === 'ar' ? 'إضافة معرفة' : 'Add Knowledge'}</span>
@@ -3217,7 +3218,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                           onClick={() => toggleSnippetSelection(snippet.id)}
                           className={`w-full text-start px-1.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl flex items-center justify-between gap-1 sm:gap-2 transition-all duration-200 cursor-pointer select-none border min-w-0 ${
                             isSelected
-                              ? 'bg-emerald-950/60 border-emerald-500/50 text-white shadow-[0_0_8px_rgba(31,148,115,0.15)] ring-1 ring-emerald-500/30'
+                              ? 'bg-emerald-950/60 border-emerald-500/50 text-white shadow-[0_0_8px_rgb(var(--b-500)/0.15)] ring-1 ring-emerald-500/30'
                               : 'bg-zinc-900/70 hover:bg-zinc-800/80 border-white/10 text-zinc-400 hover:text-zinc-200'
                           }`}
                           title={
@@ -3251,7 +3252,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                               : 'bg-zinc-800 text-zinc-500'
                           }`}>
                             <span className="sm:hidden">{isSelected ? (language === 'ar' ? 'نشط' : 'Active') : (language === 'ar' ? 'إيقاف' : 'Off')}</span>
-                            <span className="hidden sm:inline">{isSelected ? (language === 'ar' ? 'محدد حالياً' : 'Selected') : (language === 'ar' ? 'غير محدد' : 'Inactive')}</span>
+                            <span className="hidden sm:inline">{isSelected ? (language === 'ar' ? 'محدد' : 'Selected') : (language === 'ar' ? 'غير محدد' : 'Inactive')}</span>
                           </span>
                         </button>
                       );
@@ -3265,7 +3266,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
               <div className="bg-amber-500/20 border border-amber-500/30 px-4 py-2 rounded-2xl flex items-center gap-3 backdrop-blur-xl animate-pulse">
                 <div className="w-1.5 h-1.5 rounded-full bg-amber-500"></div>
                 <span className="text-[9px] font-black text-amber-500 uppercase tracking-widest">
-                  {language === 'ar' ? 'بانتظار الإنترنت..' : 'Waiting for Internet..'}
+                  {language === 'ar' ? 'بانتظار الاتصال…' : 'Waiting for connection…'}
                 </span>
               </div>
            )}
@@ -3276,10 +3277,10 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                   type="button"
                   onClick={() => window.dispatchEvent(new CustomEvent('lahja_minimize_call'))}
                   className="h-10 lg:h-12 px-3 bg-zinc-900/90 hover:bg-emerald-500/20 border border-emerald-500/40 rounded-xl flex items-center gap-1.5 text-emerald-400 hover:text-white transition-all shadow-lg active:scale-95 text-xs font-bold"
-                  title={language === 'ar' ? 'تصغير إلى شاشة منبثقة عائمة (متابعة الدردشة أثناء تصفح التطبيق)' : 'Minimize to Floating Pop-up Window'}
+                  title={language === 'ar' ? 'تصغير' : 'Minimize'}
                 >
                   <i className="fa-solid fa-down-left-and-up-right-to-center text-xs"></i>
-                  <span className="hidden sm:inline">{language === 'ar' ? 'شاشة منبثقة' : 'Pop-up'}</span>
+                  <span className="hidden sm:inline">{language === 'ar' ? 'تصغير' : 'Minimize'}</span>
                 </button>
               )}
               <button onClick={() => setShowGallery(true)} className="w-10 h-10 lg:w-12 lg:h-12 bg-zinc-900/80 border border-white/10 rounded-xl flex items-center justify-center text-white hover:bg-zinc-800 transition-all shadow-lg" title="Gallery"><i className="fas fa-film text-xs"></i></button>
@@ -3367,7 +3368,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                 <span className={`relative inline-flex rounded-full h-2 w-2 ${isActive ? 'bg-emerald-500' : 'bg-zinc-600'}`}></span>
               </span>
               <span className="font-bold text-white/90">
-                 {language === 'ar' ? 'محرك VIVO v1.6.0' : 'VIVO Engine v1.6.0'}
+                 {language === 'ar' ? 'Vivo' : 'Vivo'}
               </span>
               <span className="text-[8px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-emerald-300">
                 {isActive ? (status === 'speaking' ? (language === 'ar' ? 'يتحدث' : 'Speaking') : (language === 'ar' ? 'يستمع' : 'Listening')) : (language === 'ar' ? 'جاهز' : 'Ready')}
@@ -3376,7 +3377,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
 
            <div className="flex items-center gap-1.5">
               {/* Turn Taking Priority Switcher */}
-              <div className="flex items-center bg-zinc-900/90 rounded-lg p-0.5 border border-white/10" title={language === 'ar' ? 'أولوية التحدث والمقاطعة في Vivo' : 'Vivo Turn-Taking Priority'}>
+              <div className="flex items-center bg-zinc-900/90 rounded-lg p-0.5 border border-white/10" title={language === 'ar' ? 'أولوية المقاطعة' : 'Turn-taking'}>
                  <button
                    type="button"
                    onClick={() => handleTurnTakingChange('balanced')}
@@ -3406,7 +3407,7 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                   type="button"
                   onClick={() => { startSession({ restore: true }); }}
                   className="px-2.5 py-1 bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 rounded-lg text-[8px] font-bold flex items-center gap-1 transition-all active:scale-95 shadow animate-pulse"
-                  title={language === 'ar' ? 'استعادة سياق الجلسة السابقة بواسطة Vivo Recovery' : 'Restore previous session via Vivo Recovery'}
+                  title={language === 'ar' ? 'استعادة الجلسة السابقة' : 'Restore previous session'}
                 >
                   <i className="fa-solid fa-clock-rotate-left"></i>
                   <span>{language === 'ar' ? 'استعادة' : 'Restore'}</span>
@@ -3433,18 +3434,18 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
 
               {isActive ? (
                 <div className="flex items-center gap-2">
-                  <button onClick={stopSession} className="h-12 lg:h-14 px-7 lg:px-10 bg-rose-500 hover:bg-rose-600 text-white rounded-full font-black text-[10px] uppercase tracking-widest shadow-xl shadow-rose-500/30 transition-all active:scale-95 flex items-center gap-2.5"><i className="fas fa-phone-slash"></i><span>{language === 'ar' ? 'إنهاء' : 'END'}</span></button>
+                  <button onClick={stopSession} className="h-12 lg:h-14 px-7 lg:px-10 bg-rose-500 hover:bg-rose-600 text-white rounded-full font-bold text-sm shadow-xl shadow-rose-500/30 transition-all active:scale-95 flex items-center gap-2.5"><i className="fas fa-phone-slash"></i><span>{language === 'ar' ? 'إنهاء' : 'End'}</span></button>
                   <button 
                     type="button"
                     onClick={() => window.dispatchEvent(new CustomEvent('lahja_minimize_call'))}
                     className="w-12 h-12 lg:w-14 lg:h-14 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-emerald-400 hover:text-emerald-300 flex items-center justify-center transition-all active:scale-95 shadow-xl"
-                    title={language === 'ar' ? 'تصغير إلى شاشة منبثقة عائمة' : 'Minimize to Floating Screen'}
+                    title={language === 'ar' ? 'تصغير' : 'Minimize'}
                   >
                     <i className="fa-solid fa-window-restore text-sm"></i>
                   </button>
                 </div>
               ) : (
-                <button onClick={() => { startSession(); }} disabled={status === 'connecting'} className="h-12 lg:h-14 px-8 lg:px-12 bg-white text-black rounded-full font-black text-[10px] uppercase tracking-widest shadow-xl transition-all active:scale-95 flex items-center gap-3 disabled:opacity-50"><i className={`fas ${status === 'connecting' ? 'fa-spinner fa-spin' : 'fa-phone'}`}></i><span>{language === 'ar' ? 'بدء' : 'CALL'}</span></button>
+                <button onClick={() => { startSession(); }} disabled={status === 'connecting'} className="h-12 lg:h-14 px-8 lg:px-12 bg-emerald-600 hover:bg-emerald-500 text-white rounded-full font-bold text-sm shadow-xl shadow-emerald-600/30 transition-all active:scale-95 flex items-center gap-3 disabled:opacity-50"><i className={`fas ${status === 'connecting' ? 'fa-spinner fa-spin' : 'fa-phone'}`}></i><span>{language === 'ar' ? 'اتصال' : 'Call'}</span></button>
               )}
 
               <div className="relative flex items-center">
@@ -3475,12 +3476,6 @@ You are the initiator of this call. Speak first warmly and naturally, greet the 
                    </div>
                  </div>
               </div>
-           </div>
-
-           <div className="flex items-center gap-6 text-[8px] font-black text-white/20 uppercase tracking-[0.3em] pb-4">
-              <span className="flex items-center gap-1.5"><i className="fas fa-shield-halved text-emerald-500/40"></i> {isRtl ? 'مشفر' : 'SECURE'}</span>
-              <span className="flex items-center gap-1.5"><i className="fas fa-desktop text-blue-500/40"></i> {isRtl ? 'تسجيل كامل' : 'FULL CAPTURE'}</span>
-              <span className="flex items-center gap-1.5"><i className="fas fa-eye text-purple-500/40"></i> {isRtl ? 'رؤية نشطة' : 'VISION ACTIVE'}</span>
            </div>
         </div>
       </div>

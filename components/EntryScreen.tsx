@@ -2,16 +2,20 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Html5Qrcode } from "html5-qrcode";
 import { Language } from '../types';
 import { TRANSLATIONS } from '../constants';
+import ThemePicker from './ThemePicker';
+import { ColorTheme } from '../themes';
 
 interface EntryScreenProps {
   onKeySet: (key: string, isGuest?: boolean) => void;
   language: Language;
   theme: 'light' | 'dark';
+  colorTheme: ColorTheme;
+  onChangeColorTheme: (theme: ColorTheme) => void;
   onToggleTheme: () => void;
   onToggleLanguage: () => void;
 }
 
-const EntryScreen: React.FC<EntryScreenProps> = ({ onKeySet, language, theme, onToggleTheme, onToggleLanguage }) => {
+const EntryScreen: React.FC<EntryScreenProps> = ({ onKeySet, language, theme, colorTheme, onChangeColorTheme, onToggleTheme, onToggleLanguage }) => {
   const [method, setMethod] = useState<'scan' | 'upload' | 'text' | null>(null);
   const [manualKey, setManualKey] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -253,7 +257,10 @@ const EntryScreen: React.FC<EntryScreenProps> = ({ onKeySet, language, theme, on
             </div>
             <div className="hidden lg:block"></div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
+              <div className="hidden sm:flex">
+                <ThemePicker value={colorTheme} onChange={onChangeColorTheme} isDark={isDark} language={language} compact />
+              </div>
               <button
                 type="button"
                 onClick={onToggleLanguage}
